@@ -7,6 +7,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
+FROM deps AS dev
+WORKDIR /app
+ENV NODE_ENV=development
+EXPOSE 3002
+
+CMD ["npm", "run", "start:dev"]
+
 FROM node:${NODE_VERSION}-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

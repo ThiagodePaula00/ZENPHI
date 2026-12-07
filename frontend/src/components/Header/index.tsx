@@ -1,0 +1,313 @@
+"use client";
+
+import {
+  IconHeart,
+  IconMenu2,
+  IconSearch,
+  IconShoppingCart,
+  IconUser,
+  IconX,
+  type Icon,
+} from "@tabler/icons-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+import OfferMarquee from "../OfferMarquee";
+import ThemeToggle from "../ThemeToggle";
+import { getBagCount, subscribeBag } from "../../lib/bag";
+
+type NavItem = {
+  label: string;
+  href: string;
+  emphasis?: boolean;
+};
+
+const mainNav: NavItem[] = [
+  { label: "Novidades", href: "#novidades", emphasis: true },
+  { label: "Ofertas", href: "#ofertas" },
+  { label: "Masculino", href: "#" },
+  { label: "Feminino", href: "#" },
+  { label: "Infantil", href: "#" },
+];
+
+const serviceNav: (NavItem & { icon: Icon })[] = [
+  { label: "Buscar", href: "#", icon: IconSearch },
+  { label: "Conta", href: "#", icon: IconUser },
+  { label: "Favoritos", href: "#", icon: IconHeart },
+];
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export default function Header() {
+  const headerRef = useRef<HTMLElement | null>(null);
+  const cartRef = useRef<HTMLAnchorElement | null>(null);
+  const badgeRef = useRef<HTMLSpanElement | null>(null);
+
+  const [overShowcase, setOverShowcase] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const bagCount = useSyncExternalStore(subscribeBag, getBagCount, () => 0);
+  const previousCount = useRef(bagCount);
+
+  useEffect(() => {
+    const showcase = document.getElementById("novidades");
+
+    if (!showcase) return;
+
+    let frameId = 0;
+
+    const update = () => {
+      const headerHeight = headerRef.current?.offsetHeight ?? 0;
+
+      frameId = 0;
+      setOverShowcase(showcase.getBoundingClientRect().top <= headerHeight);
+    };
+
+    const requestUpdate = () => {
+      if (frameId) return;
+      frameId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", requestUpdate, { passive: true });
+    window.addEventListener("resize", requestUpdate);
+
+    return () => {
+      window.removeEventListener("scroll", requestUpdate);
+      window.removeEventListener("resize", requestUpdate);
+
+      if (frameId) window.cancelAnimationFrame(frameId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (bagCount === previousCount.current) return;
+
+    previousCount.current = bagCount;
+
+    const cart = cartRef.current;
+    const badge = badgeRef.current;
+
+    if (!cart || bagCount === 0 || prefersReducedMotion()) return;
+
+    cart.animate(
+      [
+        { transform: "scale(1) rotate(0deg)" },
+        { transform: "scale(1.28) rotate(-8deg)", offset: 0.25 },
+        { transform: "scale(0.94) rotate(4deg)", offset: 0.6 },
+        { transform: "scale(1) rotate(0deg)" },
+      ],
+      { duration: 520, easing: "ease-out" },
+    );
+
+    badge?.animate(
+      [
+        { transform: "scale(0)" },
+        { transform: "scale(1.45)", offset: 0.6 },
+        { transform: "scale(1)" },
+      ],
+      { duration: 420, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" },
+    );
+  }, [bagCount]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+
+    const onResize = () => {
+      if (window.innerWidth > 1100) setMenuOpen(false);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [menuOpen]);
+
+  const linkClasses = `relative inline-flex items-center gap-1.5 whitespace-nowrap no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
+    overShowcase
+      ? "text-foreground/70 hover:text-foreground focus-visible:outline-foreground"
+      : "text-media-foreground/80 hover:text-media-foreground focus-visible:outline-media-foreground"
+  }`;
+
+  const emphasisClasses = `relative inline-flex items-center whitespace-nowrap border -my-1 px-3 py-1 no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
+    overShowcase
+      ? "border-foreground/70 text-foreground hover:border-foreground hover:bg-foreground hover:text-background focus-visible:outline-foreground"
+      : "border-media-foreground/70 text-media-foreground hover:border-media-foreground hover:bg-media-foreground hover:text-media-contrast focus-visible:outline-media-foreground"
+  }`;
+
+  const tooltipClasses = `pointer-events-none absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded px-2 py-1 text-[0.6rem] tracking-[0.12em] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${
+    overShowcase
+      ? "bg-foreground text-background"
+      : "bg-scrim/85 text-media-foreground"
+  }`;
+
+  return (
+    <header
+      ref={headerRef}
+      className={`fixed inset-x-0 top-0 z-50 grid grid-cols-[1fr_auto_1fr] items-center gap-x-[clamp(12px,2vw,28px)] gap-y-0 px-[clamp(16px,4vw,48px)] pt-[clamp(10px,1.6vw,22px)] pb-1.5 text-[0.68rem] uppercase tracking-[0.16em] transition-colors duration-300 max-[560px]:text-[0.62rem] ${
+        overShowcase ? "text-foreground" : "text-media-foreground"
+      }`}
+    >
+      <button
+        className={`hidden size-9 cursor-pointer place-items-center border-0 bg-none p-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 max-[1100px]:grid ${
+          overShowcase
+            ? "text-foreground focus-visible:outline-foreground"
+            : "text-media-foreground focus-visible:outline-media-foreground"
+        }`}
+        type="button"
+        aria-label={menuOpen ? "Fechar menu" : "Abrir menu"}
+        aria-expanded={menuOpen}
+        aria-controls="mobile-menu"
+        onClick={() => setMenuOpen((current) => !current)}
+      >
+        {menuOpen ? (
+          <IconX className="size-5.5" stroke={1.5} aria-hidden="true" />
+        ) : (
+          <IconMenu2 className="size-5.5" stroke={1.5} aria-hidden="true" />
+        )}
+      </button>
+
+      <nav
+        className="flex flex-nowrap gap-[clamp(14px,1.8vw,30px)] max-[1100px]:hidden"
+        aria-label="Categorias"
+      >
+        {mainNav.map((item) => (
+          <a
+            key={item.label}
+            className={
+              item.emphasis && overShowcase ? emphasisClasses : linkClasses
+            }
+            href={item.href}
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
+      <a
+        className={`flex items-center justify-self-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 ${
+          overShowcase
+            ? "focus-visible:outline-foreground"
+            : "focus-visible:outline-media-foreground"
+        }`}
+        href="#"
+        aria-label="Zenphi, página inicial"
+      >
+        <span
+          className="block aspect-854/369 h-6 bg-current mask-contain mask-center mask-no-repeat mask-[url('/logo.svg')] min-[560px]:h-7"
+          aria-hidden="true"
+        />
+      </a>
+
+      <div className="flex items-center justify-end gap-[clamp(10px,1.6vw,26px)]">
+        <nav
+          className="flex items-center gap-[clamp(10px,1.6vw,26px)]"
+          aria-label="Atendimento"
+        >
+          {serviceNav.map((item) => {
+            const ItemIcon = item.icon;
+
+            return (
+              <a
+                key={item.label}
+                className={`${linkClasses} group`}
+                href={item.href}
+                aria-label={item.label}
+                title={item.label}
+              >
+                <ItemIcon
+                  stroke={1.75}
+                  className="size-5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span aria-hidden="true" className={tooltipClasses}>
+                  {item.label}
+                </span>
+              </a>
+            );
+          })}
+
+          <a
+            ref={cartRef}
+            data-bag-target
+            className={`${linkClasses} group`}
+            href="#"
+            aria-label={
+              bagCount > 0
+                ? `Carrinho, ${bagCount} ${bagCount === 1 ? "item" : "itens"}`
+                : "Carrinho"
+            }
+            title="Carrinho"
+          >
+            <span className="relative block">
+              <IconShoppingCart
+                stroke={1.75}
+                className="size-5 shrink-0"
+                aria-hidden="true"
+              />
+              {bagCount > 0 ? (
+                <span
+                  ref={badgeRef}
+                  aria-hidden="true"
+                  className={`absolute -top-2 -right-2.5 grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 text-[0.55rem] leading-none tracking-normal ${
+                    overShowcase
+                      ? "bg-foreground text-background"
+                      : "bg-media-foreground text-media-contrast"
+                  }`}
+                >
+                  {bagCount > 9 ? "9+" : bagCount}
+                </span>
+              ) : null}
+            </span>
+            <span aria-hidden="true" className={tooltipClasses}>
+              Carrinho
+            </span>
+          </a>
+        </nav>
+
+        <div className="max-[1100px]:hidden">
+          <ThemeToggle overShowcase={overShowcase} />
+        </div>
+      </div>
+
+      <div className="col-span-3 -mx-[clamp(16px,4vw,48px)] mt-2.5">
+        <OfferMarquee />
+      </div>
+
+      {menuOpen ? (
+        <div
+          id="mobile-menu"
+          className="absolute inset-x-0 top-full hidden border-b border-border bg-background text-foreground shadow-[0_18px_40px_rgba(0,0,0,0.14)] max-[1100px]:block"
+        >
+          <nav
+            className="flex flex-col px-[clamp(16px,4vw,48px)] pb-2"
+            aria-label="Menu"
+          >
+            {mainNav.map((item) => (
+              <a
+                key={item.label}
+                className="flex min-h-12 items-center border-b border-border text-foreground/80 no-underline transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+                href={item.href}
+                onClick={() => setMenuOpen(false)}
+              >
+                {item.label}
+              </a>
+            ))}
+            <div className="flex min-h-12 items-center justify-between">
+              <span className="text-foreground/60">Tema</span>
+              <ThemeToggle overShowcase />
+            </div>
+          </nav>
+        </div>
+      ) : null}
+    </header>
+  );
+}

@@ -1,0 +1,148 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+
+  /* Theme colors */
+  --background: #f2f2ef;
+  --foreground: #101214;
+  --foreground-muted: #565b5f;
+  --border: #c6c8c6;
+
+  /* Colors used over photography: the same in both themes */
+  --media-foreground: #ffffff;
+  --media-contrast: #101214;
+  --scrim: #000000;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #101214;
+  --foreground: #ffffff;
+  --foreground-muted: #b6b9bb;
+  --border: #3a3e41;
+}
+
+@theme inline {
+  --font-sans: var(--font-michroma), var(--font-space-grotesk), sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-foreground-muted: var(--foreground-muted);
+  --color-border: var(--border);
+
+  --color-media-foreground: var(--media-foreground);
+  --color-media-contrast: var(--media-contrast);
+  --color-scrim: var(--scrim);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--color-foreground);
+    color: var(--color-background);
+  }
+
+  html {
+    background-color: var(--color-background);
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-foreground) 30%, transparent)
+      transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--color-foreground) 30%, transparent);
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--color-foreground) 55%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-distance, 14px));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes offer-marquee-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@layer utilities {
+  .rise-in {
+    animation: rise-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--rise-delay, 0s);
+  }
+
+  .rise-mask {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 0.14em;
+    margin-bottom: -0.14em;
+  }
+}
+
+.offer-marquee__track {
+  animation: offer-marquee-scroll 32s linear infinite;
+}
+
+.offer-marquee:hover .offer-marquee__track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .offer-marquee__track {
+    animation: none;
+  }
+}
