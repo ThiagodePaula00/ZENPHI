@@ -1,4 +1,4 @@
-import About from "../components/About";
+import About from "../components/homePage/About";
 import { Container } from "../components/Container";
 import Footer from "../components/Footer";
 import Header from "../components/Header";

@@ -45,7 +45,7 @@ export default function FollowerFavoritesSection() {
                   alt={favorite.alt}
                   fill
                   sizes="(max-width: 639px) 100vw, 33vw"
-                  className="object-cover"
+                  className="object-cover transition-[scale,rotate] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 group-hover:rotate-2"
                 />
               </div>
               <span className="block pt-1.5 text-sm font-normal transition-[font-weight] group-hover:font-bold">
