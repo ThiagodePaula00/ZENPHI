@@ -1,15 +1,16 @@
-const message = "Ofertas especiais • Novidades selecionadas • Condições especiais";
+const message =
+  "Ofertas especiais • Lançamentos selecionados • Condições especiais";
 const messages = Array.from({ length: 4 }, () => message);
 
 export default function OfferMarquee() {
   return (
     <section
-      id="ofertas"
-      className="offer-marquee overflow-hidden bg-red-700 py-2 text-white"
+      id="ofertas-banner"
+      className="offer-marquee overflow-hidden bg-[#c8102e] py-2 text-white"
       aria-label="Ofertas"
     >
       <p className="sr-only">
-        Ofertas especiais, novidades selecionadas e condições especiais.
+        Ofertas especiais, lançamentos selecionados e condições especiais.
       </p>
       <div className="offer-marquee__track flex w-max" aria-hidden="true">
         {[0, 1].map((group) => (

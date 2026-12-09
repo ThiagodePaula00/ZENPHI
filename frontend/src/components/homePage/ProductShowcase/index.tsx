@@ -562,11 +562,11 @@ export default function ProductShowcase() {
   return (
     <section
       className="relative isolate min-h-svh select-none overflow-hidden bg-background text-foreground"
-      id="novidades"
-      aria-label="Novidades"
+      id="lancamentos"
+      aria-label="Lançamentos"
     >
       <p className="pointer-events-none absolute inset-x-0 top-[clamp(84px,11vh,116px)] z-30 text-center text-[0.6rem] uppercase tracking-[0.3em] text-foreground-muted">
-        Novidades
+        Lançamentos
       </p>
 
       <div
@@ -660,9 +660,6 @@ export default function ProductShowcase() {
               : "pointer-events-none translate-y-4 opacity-0 min-[820px]:translate-y-[calc(-50%+16px)]"
           }`}
         >
-          <p className="text-[0.6rem] uppercase tracking-[0.22em] text-foreground-muted">
-            Produto {openProduct.number}
-          </p>
           <h2 className="mt-3 text-[clamp(1.45rem,2.4vw,2.1rem)] leading-[1.15] tracking-[-0.01em]">
             {openProduct.name}
           </h2>
@@ -684,7 +681,7 @@ export default function ProductShowcase() {
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 grid grid-cols-[1fr_auto_1fr] items-end gap-6 px-[clamp(24px,6vw,72px)] pb-[clamp(28px,4vw,52px)]">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 grid grid-cols-[1fr_auto_1fr] items-end gap-6 px-[clamp(24px,8vw,153px)] pb-[clamp(28px,4vw,52px)]">
         <div
           className={`flex items-end gap-5 transition-opacity duration-300 ${
             open !== null ? "opacity-0" : "opacity-100"
@@ -692,27 +689,8 @@ export default function ProductShowcase() {
           aria-live="polite"
         >
           <span className="sr-only">
-            {`${products[displayed].number} — ${products[displayed].name}`}
+            {products[displayed].name}
           </span>
-          <div
-            className="h-[1em] overflow-hidden text-[clamp(2.4rem,4.6vw,3.8rem)] leading-none tracking-[-0.03em] tabular-nums"
-            aria-hidden="true"
-          >
-            <div
-              className="transition-transform duration-500 ease-[cubic-bezier(0.65,0,0.35,1)]"
-              style={{ transform: `translateY(-${displayed}em)` }}
-            >
-              {products.map((product) => (
-                <span
-                  key={product.id}
-                  className="block h-[1em] leading-none"
-                >
-                  {product.number}
-                </span>
-              ))}
-            </div>
-          </div>
-          <span className="mb-1.5 block h-8 w-px bg-border" aria-hidden="true" />
           <span
             className="mb-1.5 text-[0.7rem] uppercase tracking-[0.18em]"
             aria-hidden="true"

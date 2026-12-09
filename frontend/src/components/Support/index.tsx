@@ -1,0 +1,128 @@
+"use client";
+
+import { IconBrandInstagram, IconBrandTiktok } from "@tabler/icons-react";
+import { useState, type FormEvent } from "react";
+
+const supportLinks = [
+  "Fale conosco",
+  "Dúvidas frequentes",
+  "Entregas e frete",
+  "Opções de pagamento",
+  "Troca e devolução",
+];
+
+export default function Support() {
+  const [submitted, setSubmitted] = useState(false);
+
+  function handleNewsletterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitted(true);
+  }
+
+  return (
+    <section
+      id="suporte"
+      className="-mx-[clamp(24px,8vw,153px)]"
+      aria-label="Suporte e novidades"
+    >
+      <div
+        id="newsletter"
+        className="grid gap-8 bg-foreground/4 px-[clamp(24px,8vw,153px)] py-12 md:grid-cols-[1fr_auto] md:items-center md:gap-12 md:py-14"
+      >
+        <div>
+          <h2 className="text-2xl md:text-3xl">
+            Novidades no seu ritmo.
+          </h2>
+          <p className="mt-2 max-w-lg text-sm leading-6 text-foreground-muted">
+            Receba histórias, lançamentos e novidades da ZENϕ diretamente no
+            seu e-mail.
+          </p>
+        </div>
+
+        <form
+          className="w-full md:w-[min(34rem,42vw)]"
+          onSubmit={handleNewsletterSubmit}
+        >
+          <div className="flex flex-col gap-2 min-[680px]:flex-row">
+            <label className="sr-only" htmlFor="newsletter-email">
+              Seu e-mail
+            </label>
+            <input
+              id="newsletter-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="Digite seu e-mail"
+              required
+              className="h-12 min-w-0 flex-1 border border-foreground/30 bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/70 focus:border-foreground"
+            />
+            <button
+              type="submit"
+              className="h-12 cursor-pointer border border-foreground bg-foreground px-6 text-xs uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+            >
+              Cadastrar
+            </button>
+          </div>
+          <p
+            className="mt-2 min-h-5 text-xs text-foreground-muted"
+            aria-live="polite"
+          >
+            {submitted
+              ? "Prévia: a inscrição ainda não está conectada a uma newsletter."
+              : " "}
+          </p>
+        </form>
+      </div>
+
+      <div className="bg-[#101214] px-[clamp(24px,8vw,153px)] py-12 text-white md:py-14">
+        <div className="grid gap-10 md:grid-cols-[minmax(0,1.3fr)_minmax(12rem,0.7fr)] md:gap-16">
+          <div>
+            <h2 className="mb-6 text-[0.68rem] uppercase tracking-[0.2em] text-white/60">
+              Suporte
+            </h2>
+            <nav aria-label="Ajuda e suporte">
+              <ul className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
+                {supportLinks.map((label) => (
+                  <li key={label}>
+                    <a
+                      className="text-white/85 underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                      href="#suporte"
+                    >
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+
+          <div>
+            <h2 className="mb-6 text-[0.68rem] uppercase tracking-[0.2em] text-white/60">
+              Siga-nos
+            </h2>
+            <div className="flex gap-3">
+              <a
+                className="grid size-11 place-items-center border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-[#101214] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                href="https://www.instagram.com/"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Instagram da ZENϕ"
+              >
+                <IconBrandInstagram size={21} stroke={1.6} aria-hidden="true" />
+              </a>
+              <a
+                className="grid size-11 place-items-center border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-[#101214] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                href="https://www.tiktok.com/"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="TikTok da ZENϕ"
+              >
+                <IconBrandTiktok size={20} stroke={1.6} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

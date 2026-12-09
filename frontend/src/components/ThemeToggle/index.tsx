@@ -50,7 +50,7 @@ export default function ThemeToggle({ overShowcase = false }: ThemeToggleProps) 
         aria-hidden="true"
         className={`pointer-events-none absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded px-2 py-1 text-[0.6rem] tracking-[0.12em] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${tone.tooltip}`}
       >
-        Tema
+        TEMA
       </span>
     </button>
   );

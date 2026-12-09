@@ -11,13 +11,14 @@ import {
 import type { ReactNode } from "react";
 
 import IntroScreen from "../components/IntroScreen";
+import ScrollReveal from "../components/ScrollReveal";
 
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "ZENϕ - An online fashion store",
-    template: "%s | Zenphi",
+    default: "ZENϕ - Loja online de moda",
+    template: "%s | ZENϕ",
   },
   icons: {
     icon: "/icon.svg",
@@ -87,6 +88,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <IntroScreen />
+        <ScrollReveal />
         {children}
       </body>
     </html>

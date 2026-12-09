@@ -18,15 +18,14 @@ import { getBagCount, subscribeBag } from "../../lib/bag";
 type NavItem = {
   label: string;
   href: string;
-  emphasis?: boolean;
 };
 
 const mainNav: NavItem[] = [
-  { label: "Novidades", href: "#novidades", emphasis: true },
+  { label: "Lançamentos", href: "#lancamentos" },
   { label: "Ofertas", href: "#ofertas" },
-  { label: "Masculino", href: "#" },
-  { label: "Feminino", href: "#" },
-  { label: "Infantil", href: "#" },
+  { label: "Camisetas", href: "#" },
+  { label: "Calças", href: "#" },
+  { label: "Casacos", href: "#" },
 ];
 
 const serviceNav: (NavItem & { icon: Icon })[] = [
@@ -44,24 +43,28 @@ export default function Header() {
   const cartRef = useRef<HTMLAnchorElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
 
-  const [overShowcase, setOverShowcase] = useState(false);
+  const [overFeaturedImages, setOverFeaturedImages] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showHeader, setShowHeader] = useState(true);
 
   const bagCount = useSyncExternalStore(subscribeBag, getBagCount, () => 0);
   const previousCount = useRef(bagCount);
 
   useEffect(() => {
-    const showcase = document.getElementById("novidades");
+    const featuredImages = document.getElementById("featured-images");
 
-    if (!showcase) return;
+    if (!featuredImages) return;
 
     let frameId = 0;
 
     const update = () => {
       const headerHeight = headerRef.current?.offsetHeight ?? 0;
+      const bounds = featuredImages.getBoundingClientRect();
 
       frameId = 0;
-      setOverShowcase(showcase.getBoundingClientRect().top <= headerHeight);
+      setOverFeaturedImages(
+        bounds.top <= headerHeight && bounds.bottom > headerHeight,
+      );
     };
 
     const requestUpdate = () => {
@@ -78,6 +81,42 @@ export default function Header() {
       window.removeEventListener("resize", requestUpdate);
 
       if (frameId) window.cancelAnimationFrame(frameId);
+    };
+  }, []);
+
+  useEffect(() => {
+    let previousScrollY = window.scrollY;
+    let accumulatedScroll = 0;
+
+    const updateOfferVisibility = () => {
+      const currentScrollY = window.scrollY;
+      const scrollDifference = currentScrollY - previousScrollY;
+
+      if (currentScrollY <= 80) {
+        setShowHeader(true);
+        accumulatedScroll = 0;
+      } else if (scrollDifference !== 0) {
+        if (Math.sign(scrollDifference) !== Math.sign(accumulatedScroll)) {
+          accumulatedScroll = scrollDifference;
+        } else {
+          accumulatedScroll += scrollDifference;
+        }
+
+        if (Math.abs(accumulatedScroll) >= 8) {
+          setShowHeader(accumulatedScroll < 0);
+          accumulatedScroll = 0;
+        }
+      }
+
+      previousScrollY = currentScrollY;
+    };
+
+    window.addEventListener("scroll", updateOfferVisibility, {
+      passive: true,
+    });
+
+    return () => {
+      window.removeEventListener("scroll", updateOfferVisibility);
     };
   }, []);
 
@@ -131,20 +170,16 @@ export default function Header() {
     };
   }, [menuOpen]);
 
+  const onThemedSurface = !overFeaturedImages;
+
   const linkClasses = `relative inline-flex items-center gap-1.5 whitespace-nowrap no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
-    overShowcase
+    onThemedSurface
       ? "text-foreground/70 hover:text-foreground focus-visible:outline-foreground"
       : "text-media-foreground/80 hover:text-media-foreground focus-visible:outline-media-foreground"
   }`;
 
-  const emphasisClasses = `relative inline-flex items-center whitespace-nowrap border -my-1 px-3 py-1 no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
-    overShowcase
-      ? "border-foreground/70 text-foreground hover:border-foreground hover:bg-foreground hover:text-background focus-visible:outline-foreground"
-      : "border-media-foreground/70 text-media-foreground hover:border-media-foreground hover:bg-media-foreground hover:text-media-contrast focus-visible:outline-media-foreground"
-  }`;
-
   const tooltipClasses = `pointer-events-none absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded px-2 py-1 text-[0.6rem] tracking-[0.12em] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${
-    overShowcase
+    onThemedSurface
       ? "bg-foreground text-background"
       : "bg-scrim/85 text-media-foreground"
   }`;
@@ -152,13 +187,21 @@ export default function Header() {
   return (
     <header
       ref={headerRef}
-      className={`fixed inset-x-0 top-0 z-50 grid grid-cols-[1fr_auto_1fr] items-center gap-x-[clamp(12px,2vw,28px)] gap-y-0 px-[clamp(16px,4vw,48px)] pt-[clamp(10px,1.6vw,22px)] pb-1.5 text-[0.68rem] uppercase tracking-[0.16em] transition-colors duration-300 max-[560px]:text-[0.62rem] ${
-        overShowcase ? "text-foreground" : "text-media-foreground"
+      className={`fixed inset-x-0 top-0 z-50 grid grid-cols-[1fr_auto_1fr] items-center gap-x-[clamp(12px,2vw,28px)] gap-y-0 px-[clamp(16px,4vw,48px)] pt-[clamp(10px,1.6vw,22px)] text-[0.68rem] uppercase tracking-[0.16em] transition-[transform,background-color] duration-300 ease-in-out max-[560px]:text-[0.62rem] ${
+        !showHeader && !menuOpen ? "pointer-events-none" : ""
+      } ${
+        overFeaturedImages
+          ? "bg-transparent text-media-foreground"
+          : "bg-background text-foreground"
       }`}
+      style={{
+        transform:
+          showHeader || menuOpen ? "translateY(0)" : "translateY(-100%)",
+      }}
     >
       <button
         className={`hidden size-9 cursor-pointer place-items-center border-0 bg-none p-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 max-[1100px]:grid ${
-          overShowcase
+          onThemedSurface
             ? "text-foreground focus-visible:outline-foreground"
             : "text-media-foreground focus-visible:outline-media-foreground"
         }`}
@@ -182,9 +225,7 @@ export default function Header() {
         {mainNav.map((item) => (
           <a
             key={item.label}
-            className={
-              item.emphasis && overShowcase ? emphasisClasses : linkClasses
-            }
+            className={linkClasses}
             href={item.href}
           >
             {item.label}
@@ -193,13 +234,13 @@ export default function Header() {
       </nav>
 
       <a
-        className={`flex items-center justify-self-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 ${
-          overShowcase
-            ? "focus-visible:outline-foreground"
-            : "focus-visible:outline-media-foreground"
+        className={`flex items-center justify-self-center rounded-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
+          onThemedSurface
+            ? "text-foreground hover:text-purple-700 focus-visible:outline-foreground"
+            : "text-media-foreground hover:text-purple-700 focus-visible:outline-media-foreground"
         }`}
         href="#"
-        aria-label="Zenphi, página inicial"
+        aria-label="ZENϕ, página inicial"
       >
         <span
           className="block aspect-854/369 h-6 bg-current mask-contain mask-center mask-no-repeat mask-[url('/logo.svg')] min-[560px]:h-7"
@@ -258,7 +299,7 @@ export default function Header() {
                   ref={badgeRef}
                   aria-hidden="true"
                   className={`absolute -top-2 -right-2.5 grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 text-[0.55rem] leading-none tracking-normal ${
-                    overShowcase
+                    onThemedSurface
                       ? "bg-foreground text-background"
                       : "bg-media-foreground text-media-contrast"
                   }`}
@@ -274,7 +315,7 @@ export default function Header() {
         </nav>
 
         <div className="max-[1100px]:hidden">
-          <ThemeToggle overShowcase={overShowcase} />
+          <ThemeToggle overShowcase={onThemedSurface} />
         </div>
       </div>
 

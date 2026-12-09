@@ -119,6 +119,7 @@ export default function FeaturedImages() {
   return (
     <section
       ref={sectionRef}
+      id="featured-images"
       className="relative isolate flex min-h-svh flex-col justify-end overflow-hidden bg-background text-media-foreground"
       aria-label="Imagens em destaque"
       aria-roledescription="carrossel"
@@ -190,7 +191,7 @@ export default function FeaturedImages() {
         </h1>
         <a
           className="rise-in inline-flex min-h-11.5 w-fit items-center justify-center border border-media-foreground px-8.5 text-[0.68rem] uppercase tracking-[0.18em] text-media-foreground no-underline transition-colors duration-200 hover:bg-media-foreground hover:text-media-contrast focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-media-foreground"
-          href="#"
+          href="#queridinhos-title"
           style={{ "--rise-delay": "0.5s" } as CSSProperties}
         >
           Explorar
