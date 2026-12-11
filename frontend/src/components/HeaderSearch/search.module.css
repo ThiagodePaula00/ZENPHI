@@ -1,0 +1,47 @@
+.panel {
+  transform: scaleX(0.02);
+  transform-origin: left center;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease,
+    visibility 0s linear 320ms;
+}
+
+.panel[data-open="true"] {
+  transform: scaleX(1);
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+@media (min-width: 1101px) {
+  .panel {
+    transform: translateY(-50%) scaleX(0.02);
+  }
+
+  .panel[data-open="true"] {
+    transform: translateY(-50%) scaleX(1);
+  }
+}
+
+@media (max-width: 1100px) {
+  .panel {
+    transform: scaleY(0.02);
+    transform-origin: top center;
+  }
+
+  .panel[data-open="true"] {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .panel[data-open="true"] {
+    transition: none;
+  }
+}

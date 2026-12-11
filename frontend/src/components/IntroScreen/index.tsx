@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import IntroBrand from "./IntroBrand";
 import GoldenSpiral from "./GoldenSpiral";
@@ -11,12 +11,28 @@ const FADE_DELAY = 450;
 const FADE_DURATION = 800;
 
 export default function IntroScreen() {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const startedRef = useRef(false);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
+    if (!startedRef.current) {
+      try {
+        if (window.sessionStorage.getItem("zenphi-intro-seen") === "true") {
+          return;
+        }
+
+        window.sessionStorage.setItem("zenphi-intro-seen", "true");
+      } catch {
+        // Keep the intro available when browser storage is disabled.
+      }
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+
+      startedRef.current = true;
+      setVisible(true);
     }
 
     const previousOverflow = document.body.style.overflow;

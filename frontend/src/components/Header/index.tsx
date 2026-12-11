@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   IconHeart,
   IconMenu2,
-  IconSearch,
   IconShoppingCart,
   IconUser,
   IconX,
@@ -12,6 +13,7 @@ import {
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import OfferMarquee from "../OfferMarquee";
+import HeaderSearch from "../HeaderSearch";
 import ThemeToggle from "../ThemeToggle";
 import { getBagCount, subscribeBag } from "../../lib/bag";
 
@@ -21,17 +23,16 @@ type NavItem = {
 };
 
 const mainNav: NavItem[] = [
-  { label: "Lançamentos", href: "#lancamentos" },
-  { label: "Ofertas", href: "#ofertas" },
-  { label: "Camisetas", href: "#" },
-  { label: "Calças", href: "#" },
-  { label: "Casacos", href: "#" },
+  { label: "CAMISETAS", href: "/camisetas" },
+  { label: "CALÇAS", href: "/calcas" },
+  { label: "CASACOS", href: "/casacos" },
+  { label: "SHORTS", href: "/shorts" },
+  { label: "ACESSÓRIOS", href: "/acessorios" },
 ];
 
 const serviceNav: (NavItem & { icon: Icon })[] = [
-  { label: "Buscar", href: "#", icon: IconSearch },
-  { label: "Conta", href: "#", icon: IconUser },
-  { label: "Favoritos", href: "#", icon: IconHeart },
+  { label: "Conta", href: "/conta", icon: IconUser },
+  { label: "Favoritos", href: "/favoritos", icon: IconHeart },
 ];
 
 function prefersReducedMotion() {
@@ -39,21 +40,32 @@ function prefersReducedMotion() {
 }
 
 export default function Header() {
+  const pathname = usePathname();
+  const isHomePage = pathname === "/";
   const headerRef = useRef<HTMLElement | null>(null);
   const cartRef = useRef<HTMLAnchorElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
 
-  const [overFeaturedImages, setOverFeaturedImages] = useState(true);
+  const [overFeaturedImages, setOverFeaturedImages] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [showHeader, setShowHeader] = useState(true);
 
   const bagCount = useSyncExternalStore(subscribeBag, getBagCount, () => 0);
   const previousCount = useRef(bagCount);
 
   useEffect(() => {
+    if (!isHomePage) {
+      setOverFeaturedImages(false);
+      return;
+    }
+
     const featuredImages = document.getElementById("featured-images");
 
-    if (!featuredImages) return;
+    if (!featuredImages) {
+      setOverFeaturedImages(false);
+      return;
+    }
 
     let frameId = 0;
 
@@ -82,7 +94,7 @@ export default function Header() {
 
       if (frameId) window.cancelAnimationFrame(frameId);
     };
-  }, []);
+  }, [isHomePage]);
 
   useEffect(() => {
     let previousScrollY = window.scrollY;
@@ -187,7 +199,7 @@ export default function Header() {
   return (
     <header
       ref={headerRef}
-      className={`fixed inset-x-0 top-0 z-50 grid grid-cols-[1fr_auto_1fr] items-center gap-x-[clamp(12px,2vw,28px)] gap-y-0 px-[clamp(16px,4vw,48px)] pt-[clamp(10px,1.6vw,22px)] text-[0.68rem] uppercase tracking-[0.16em] transition-[transform,background-color] duration-300 ease-in-out max-[560px]:text-[0.62rem] ${
+      className={`${isHomePage ? "fixed inset-x-0 top-0" : "sticky top-0"} z-50 grid grid-cols-[1fr_auto_1fr] items-center gap-x-[clamp(12px,2vw,28px)] gap-y-0 px-[clamp(16px,4vw,48px)] pt-[clamp(10px,1.6vw,22px)] text-[0.68rem] uppercase tracking-[0.16em] transition-[transform,background-color] duration-300 ease-in-out max-[560px]:text-[0.62rem] ${
         !showHeader && !menuOpen ? "pointer-events-none" : ""
       } ${
         overFeaturedImages
@@ -223,41 +235,46 @@ export default function Header() {
         aria-label="Categorias"
       >
         {mainNav.map((item) => (
-          <a
+          <Link
             key={item.label}
             className={linkClasses}
             href={item.href}
           >
             {item.label}
-          </a>
+          </Link>
         ))}
       </nav>
 
-      <a
+      <Link
         className={`flex items-center justify-self-center rounded-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
           onThemedSurface
             ? "text-foreground hover:text-purple-700 focus-visible:outline-foreground"
             : "text-media-foreground hover:text-purple-700 focus-visible:outline-media-foreground"
         }`}
-        href="#"
+        href="/"
         aria-label="ZENϕ, página inicial"
       >
         <span
           className="block aspect-854/369 h-6 bg-current mask-contain mask-center mask-no-repeat mask-[url('/logo.svg')] min-[560px]:h-7"
           aria-hidden="true"
         />
-      </a>
+      </Link>
 
       <div className="flex items-center justify-end gap-[clamp(10px,1.6vw,26px)]">
         <nav
           className="flex items-center gap-[clamp(10px,1.6vw,26px)]"
           aria-label="Atendimento"
         >
+          <HeaderSearch
+            onOpenChange={setSearchOpen}
+            overFeaturedImages={overFeaturedImages}
+            triggerClassName={`${linkClasses} group`}
+          />
           {serviceNav.map((item) => {
             const ItemIcon = item.icon;
 
             return (
-              <a
+              <Link
                 key={item.label}
                 className={`${linkClasses} group`}
                 href={item.href}
@@ -272,15 +289,15 @@ export default function Header() {
                 <span aria-hidden="true" className={tooltipClasses}>
                   {item.label}
                 </span>
-              </a>
+              </Link>
             );
           })}
 
-          <a
+          <Link
             ref={cartRef}
             data-bag-target
             className={`${linkClasses} group`}
-            href="#"
+            href="/carrinho"
             aria-label={
               bagCount > 0
                 ? `Carrinho, ${bagCount} ${bagCount === 1 ? "item" : "itens"}`
@@ -311,7 +328,7 @@ export default function Header() {
             <span aria-hidden="true" className={tooltipClasses}>
               Carrinho
             </span>
-          </a>
+          </Link>
         </nav>
 
         <div className="max-[1100px]:hidden">
@@ -319,7 +336,11 @@ export default function Header() {
         </div>
       </div>
 
-      <div className="col-span-3 -mx-[clamp(16px,4vw,48px)] mt-2.5">
+      <div
+        className={`col-span-3 -mx-[clamp(16px,4vw,48px)] mt-2.5 ${
+          searchOpen ? "max-[1100px]:hidden" : ""
+        }`}
+      >
         <OfferMarquee />
       </div>
 
@@ -333,14 +354,14 @@ export default function Header() {
             aria-label="Menu"
           >
             {mainNav.map((item) => (
-              <a
+              <Link
                 key={item.label}
                 className="flex min-h-12 items-center border-b border-border text-foreground/80 no-underline transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
               >
                 {item.label}
-              </a>
+              </Link>
             ))}
             <div className="flex min-h-12 items-center justify-between">
               <span className="text-foreground/60">Tema</span>
