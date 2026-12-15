@@ -46,7 +46,7 @@ export default function Header() {
   const cartRef = useRef<HTMLAnchorElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
 
-  const [overFeaturedImages, setOverFeaturedImages] = useState(false);
+  const [overFeatured, setOverFeatured] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [showHeader, setShowHeader] = useState(true);
@@ -55,16 +55,16 @@ export default function Header() {
   const previousCount = useRef(bagCount);
 
   useEffect(() => {
-    if (!isHomePage) {
-      setOverFeaturedImages(false);
-      return;
-    }
+    if (!isHomePage) return;
 
     const featuredImages = document.getElementById("featured-images");
 
     if (!featuredImages) {
-      setOverFeaturedImages(false);
-      return;
+      const resetFrame = window.requestAnimationFrame(() =>
+        setOverFeatured(false),
+      );
+
+      return () => window.cancelAnimationFrame(resetFrame);
     }
 
     let frameId = 0;
@@ -74,7 +74,7 @@ export default function Header() {
       const bounds = featuredImages.getBoundingClientRect();
 
       frameId = 0;
-      setOverFeaturedImages(
+      setOverFeatured(
         bounds.top <= headerHeight && bounds.bottom > headerHeight,
       );
     };
@@ -182,6 +182,9 @@ export default function Header() {
     };
   }, [menuOpen]);
 
+  // Only the home page shows the showcase behind the header, so the measured
+  // value is ignored on every other page.
+  const overFeaturedImages = isHomePage && overFeatured;
   const onThemedSurface = !overFeaturedImages;
 
   const linkClasses = `relative inline-flex items-center gap-1.5 whitespace-nowrap no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
@@ -190,7 +193,7 @@ export default function Header() {
       : "text-media-foreground/80 hover:text-media-foreground focus-visible:outline-media-foreground"
   }`;
 
-  const tooltipClasses = `pointer-events-none absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded px-2 py-1 text-[0.6rem] tracking-[0.12em] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${
+  const tooltipClasses = `pointer-events-none absolute top-full right-0 mt-2 rounded px-2 py-1 text-[0.6rem] tracking-[0.12em] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${
     onThemedSurface
       ? "bg-foreground text-background"
       : "bg-scrim/85 text-media-foreground"
@@ -275,6 +278,7 @@ export default function Header() {
 
             return (
               <Link
+                data-press-feedback
                 key={item.label}
                 className={`${linkClasses} group`}
                 href={item.href}
@@ -282,6 +286,7 @@ export default function Header() {
                 title={item.label}
               >
                 <ItemIcon
+                  data-interaction-heart={item.label === "Favoritos" ? "" : undefined}
                   stroke={1.75}
                   className="size-5 shrink-0"
                   aria-hidden="true"
@@ -295,6 +300,7 @@ export default function Header() {
 
           <Link
             ref={cartRef}
+            data-press-feedback
             data-bag-target
             className={`${linkClasses} group`}
             href="/carrinho"

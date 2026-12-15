@@ -159,20 +159,24 @@ export default function FeaturedImages() {
       />
 
       <button
-        className="absolute left-[clamp(8px,1.6vw,20px)] top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center border-0 bg-none p-0 text-2xl leading-none text-media-foreground/85 transition-opacity duration-150 hover:text-media-foreground max-[860px]:left-0 max-[860px]:w-8.5 max-[860px]:text-xl"
+        className="absolute left-[clamp(8px,1.6vw,20px)] top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-media-foreground/35 bg-scrim/25 p-0 text-2xl leading-none text-media-foreground/85 backdrop-blur-sm transition-colors duration-150 hover:bg-scrim/40 hover:text-media-foreground max-[860px]:left-2 max-[860px]:size-8.5 max-[860px]:text-xl"
         type="button"
         aria-label="Imagem anterior"
         onClick={() => goTo(activeIndex - 1)}
       >
-        &lt;
+        <span data-navigation-arrow="backward" aria-hidden="true">
+          &lt;
+        </span>
       </button>
       <button
-        className="absolute right-[clamp(8px,1.6vw,20px)] top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center border-0 bg-none p-0 text-2xl leading-none text-media-foreground/85 transition-opacity duration-150 hover:text-media-foreground max-[860px]:right-0 max-[860px]:w-8.5 max-[860px]:text-xl"
+        className="absolute right-[clamp(8px,1.6vw,20px)] top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-media-foreground/35 bg-scrim/25 p-0 text-2xl leading-none text-media-foreground/85 backdrop-blur-sm transition-colors duration-150 hover:bg-scrim/40 hover:text-media-foreground max-[860px]:right-2 max-[860px]:size-8.5 max-[860px]:text-xl"
         type="button"
         aria-label="Próxima imagem"
         onClick={() => goTo(activeIndex + 1)}
       >
-        &gt;
+        <span data-navigation-arrow="forward" aria-hidden="true">
+          &gt;
+        </span>
       </button>
 
       <div
@@ -190,7 +194,8 @@ export default function FeaturedImages() {
           </span>
         </h1>
         <a
-          className="rise-in inline-flex min-h-11.5 w-fit items-center justify-center border border-media-foreground px-8.5 text-[0.68rem] uppercase tracking-[0.18em] text-media-foreground no-underline transition-colors duration-200 hover:bg-media-foreground hover:text-media-contrast focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-media-foreground"
+          data-press-feedback
+          className="rise-in inline-flex min-h-11.5 w-fit items-center justify-center rounded-sm border border-media-foreground px-8.5 text-[0.68rem] uppercase tracking-[0.18em] text-media-foreground no-underline transition-colors duration-200 hover:bg-media-foreground hover:text-media-contrast focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-media-foreground"
           href="#queridinhos-title"
           style={{ "--rise-delay": "0.5s" } as CSSProperties}
         >

@@ -10,6 +10,7 @@
   --foreground: #101214;
   --foreground-muted: #565b5f;
   --border: #c6c8c6;
+  --hero-block: #101214;
 
   /* Colors used over photography: the same in both themes */
   --media-foreground: #ffffff;
@@ -24,6 +25,7 @@
   --foreground: #ffffff;
   --foreground-muted: #b6b9bb;
   --border: #3a3e41;
+  --hero-block: #75787b;
 }
 
 @theme inline {
@@ -34,6 +36,7 @@
   --color-foreground: var(--foreground);
   --color-foreground-muted: var(--foreground-muted);
   --color-border: var(--border);
+  --color-hero-block: var(--hero-block);
 
   --color-media-foreground: var(--media-foreground);
   --color-media-contrast: var(--media-contrast);
@@ -41,6 +44,20 @@
 }
 
 @layer base {
+  button,
+  [role="button"],
+  input[type="button"],
+  input[type="submit"],
+  a[data-press-feedback] {
+    transform-origin: center;
+  }
+
+  [data-navigation-arrow],
+  [data-interaction-heart] {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -109,9 +126,53 @@
   }
 }
 
+@keyframes fade-in-soft {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-only {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes offer-marquee-scroll {
   to {
     transform: translateX(-50%);
+  }
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--theme-origin-x) var(--theme-origin-y));
+  }
+
+  to {
+    clip-path: circle(150vmax at var(--theme-origin-x) var(--theme-origin-y));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: none;
+    z-index: 1;
+  }
+
+  ::view-transition-new(root) {
+    animation: theme-reveal 620ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+    z-index: 2;
   }
 }
 
@@ -134,6 +195,14 @@
     translate: 0 0;
   }
 
+  .filter-fade-in {
+    animation: fade-in-soft 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .image-fade {
+    animation: fade-only 420ms ease both;
+  }
+
   .rise-mask {
     display: block;
     overflow: hidden;
@@ -151,6 +220,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .filter-fade-in,
+  .image-fade {
+    animation: none;
+  }
+
   .rise-in {
     animation: none;
     opacity: 1;

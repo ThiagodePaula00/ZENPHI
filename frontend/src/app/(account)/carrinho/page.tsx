@@ -3,7 +3,7 @@ import ServicePage from "../../../components/ServicePage";
 
 export default function CartPage() {
   return (
-    <ServicePage title="Carrinho" caption="Itens da sua sacola">
+    <ServicePage title="Carrinho" caption="Itens do seu carrinho">
       <CartStatus />
     </ServicePage>
   );

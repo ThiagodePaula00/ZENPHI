@@ -1,6 +1,7 @@
 "use client";
 
 import { IconMoon, IconSun } from "@tabler/icons-react";
+import type { MouseEvent } from "react";
 
 const STORAGE_KEY = "zenphi-theme";
 
@@ -9,14 +10,39 @@ type ThemeToggleProps = {
 };
 
 export default function ThemeToggle({ overShowcase = false }: ThemeToggleProps) {
-  function toggleTheme() {
-    const isDark = document.documentElement.classList.toggle("dark");
+  function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
+    const root = document.documentElement;
+    const isDark = !root.classList.contains("dark");
+    const updateTheme = () => {
+      root.classList.toggle("dark", isDark);
 
-    try {
-      window.localStorage.setItem(STORAGE_KEY, isDark ? "dark" : "light");
-    } catch {
-      // Storage may be unavailable; the theme still changes for this session.
+      try {
+        window.localStorage.setItem(STORAGE_KEY, isDark ? "dark" : "light");
+      } catch {
+        // Storage may be unavailable; the theme still changes for this session.
+      }
+    };
+
+    const viewTransitionDocument = document as Document & {
+      startViewTransition?: (callback: () => void) => { finished: Promise<void> };
+    };
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (!viewTransitionDocument.startViewTransition || reducedMotion) {
+      updateTheme();
+      return;
     }
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    root.style.setProperty("--theme-origin-x", `${bounds.left + bounds.width / 2}px`);
+    root.style.setProperty("--theme-origin-y", `${bounds.top + bounds.height / 2}px`);
+
+    const transition = viewTransitionDocument.startViewTransition(updateTheme);
+    const clearOrigin = () => {
+      root.style.removeProperty("--theme-origin-x");
+      root.style.removeProperty("--theme-origin-y");
+    };
+    void transition.finished.then(clearOrigin, clearOrigin);
   }
 
   const tone = overShowcase
@@ -48,7 +74,7 @@ export default function ThemeToggle({ overShowcase = false }: ThemeToggleProps) 
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded px-2 py-1 text-[0.6rem] tracking-[0.12em] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${tone.tooltip}`}
+        className={`pointer-events-none absolute top-full right-0 mt-2 rounded px-2 py-1 text-[0.6rem] tracking-[0.12em] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${tone.tooltip}`}
       >
         TEMA
       </span>

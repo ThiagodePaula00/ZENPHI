@@ -29,7 +29,7 @@ export default function ScrollReveal() {
     );
 
     document.querySelectorAll<HTMLElement>(REVEAL_TARGETS).forEach((element) => {
-      if (element.closest(EXCLUDED_SECTIONS)) return;
+      if (element.closest(`${EXCLUDED_SECTIONS}, [data-no-reveal]`)) return;
 
       element.classList.add("scroll-reveal");
       observer.observe(element);

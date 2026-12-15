@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from "react";
 
 import IntroScreen from "../components/IntroScreen";
+import InteractionFeedback from "../components/InteractionFeedback";
 import ScrollReveal from "../components/ScrollReveal";
 
 import "./globals.css";
@@ -88,6 +89,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <IntroScreen />
+        <InteractionFeedback />
         <ScrollReveal />
         {children}
       </body>

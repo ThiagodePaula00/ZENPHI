@@ -17,10 +17,10 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
       <section className="flex w-full max-w-xl flex-col items-center">
         <div className="mb-10 flex w-full flex-col items-center">
           <div
-            className="h-24 w-[min(100%,28rem)] bg-foreground sm:h-28"
+            className="h-24 w-[min(100%,28rem)] rounded-md bg-foreground sm:h-28"
             aria-hidden="true"
           />
-          <div className="-mt-10 flex min-h-18 w-[min(82%,22rem)] items-center justify-center border-2 border-foreground bg-background px-5 text-2xl font-bold uppercase tracking-[0.12em] sm:-mt-12 sm:min-h-22 sm:text-3xl">
+          <div className="-mt-10 flex min-h-18 w-[min(82%,22rem)] items-center justify-center rounded-md border-2 border-foreground bg-background px-5 text-2xl font-bold uppercase tracking-[0.12em] sm:-mt-12 sm:min-h-22 sm:text-3xl">
             Ocorreu um erro
           </div>
         </div>

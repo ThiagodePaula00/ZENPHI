@@ -54,11 +54,11 @@ export default function Support() {
               autoComplete="email"
               placeholder="Digite seu e-mail"
               required
-              className="h-12 min-w-0 flex-1 border border-foreground/30 bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/70 focus:border-foreground"
+              className="h-12 min-w-0 flex-1 rounded-sm border border-foreground/30 bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/70 focus:border-foreground"
             />
             <button
               type="submit"
-              className="h-12 cursor-pointer border border-foreground bg-foreground px-6 text-xs uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+              className="h-12 cursor-pointer rounded-sm border border-foreground bg-foreground px-6 text-xs uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
             >
               Cadastrar
             </button>
@@ -102,7 +102,8 @@ export default function Support() {
             </h2>
             <div className="flex gap-3">
               <a
-                className="grid size-11 place-items-center border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-[#101214] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                data-press-feedback
+                className="grid size-11 place-items-center rounded-full border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-[#101214] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                 href="https://www.instagram.com/"
                 target="_blank"
                 rel="noreferrer"
@@ -111,7 +112,8 @@ export default function Support() {
                 <IconBrandInstagram size={21} stroke={1.6} aria-hidden="true" />
               </a>
               <a
-                className="grid size-11 place-items-center border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-[#101214] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                data-press-feedback
+                className="grid size-11 place-items-center rounded-full border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-[#101214] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                 href="https://www.tiktok.com/"
                 target="_blank"
                 rel="noreferrer"

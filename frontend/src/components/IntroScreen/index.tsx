@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import IntroBrand from "./IntroBrand";
 import GoldenSpiral from "./GoldenSpiral";
@@ -13,44 +13,54 @@ const FADE_DURATION = 800;
 export default function IntroScreen() {
   const [visible, setVisible] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const startedRef = useRef(false);
 
   useEffect(() => {
-    if (!startedRef.current) {
-      try {
-        if (window.sessionStorage.getItem("zenphi-intro-seen") === "true") {
-          return;
-        }
-
-        window.sessionStorage.setItem("zenphi-intro-seen", "true");
-      } catch {
-        // Keep the intro available when browser storage is disabled.
-      }
-
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    try {
+      if (window.sessionStorage.getItem("zenphi-intro-seen") === "true") {
         return;
       }
-
-      startedRef.current = true;
-      setVisible(true);
+    } catch {
+      // Keep the intro available when browser storage is disabled.
     }
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
 
-    const leaveTimer = window.setTimeout(
-      () => setLeaving(true),
-      SPIRAL_DURATION + FADE_DELAY,
-    );
-    const removeTimer = window.setTimeout(() => {
-      setVisible(false);
-      document.body.style.overflow = previousOverflow;
-    }, SPIRAL_DURATION + FADE_DELAY + FADE_DURATION);
+    let startFrame = 0;
+    let leaveTimer = 0;
+    let removeTimer = 0;
+    let previousOverflow = "";
+    let hasLockedScroll = false;
+
+    startFrame = window.requestAnimationFrame(() => {
+      try {
+        window.sessionStorage.setItem("zenphi-intro-seen", "true");
+      } catch {
+        // The intro can still play for this visit without browser storage.
+      }
+
+      setVisible(true);
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      hasLockedScroll = true;
+
+      leaveTimer = window.setTimeout(
+        () => setLeaving(true),
+        SPIRAL_DURATION + FADE_DELAY,
+      );
+      removeTimer = window.setTimeout(() => {
+        setVisible(false);
+        document.body.style.overflow = previousOverflow;
+        hasLockedScroll = false;
+      }, SPIRAL_DURATION + FADE_DELAY + FADE_DURATION);
+    });
 
     return () => {
+      window.cancelAnimationFrame(startFrame);
       window.clearTimeout(leaveTimer);
       window.clearTimeout(removeTimer);
-      document.body.style.overflow = previousOverflow;
+      if (hasLockedScroll) document.body.style.overflow = previousOverflow;
     };
   }, []);
 

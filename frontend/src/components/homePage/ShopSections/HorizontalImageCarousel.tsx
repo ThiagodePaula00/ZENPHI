@@ -131,7 +131,9 @@ export default function HorizontalImageCarousel() {
         onClick={goToPrevious}
         className="absolute top-1/2 left-3 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-background/70 text-2xl leading-none text-foreground transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:left-6"
       >
-        {"<"}
+        <span data-navigation-arrow="backward" aria-hidden="true">
+          {"<"}
+        </span>
       </button>
       <button
         type="button"
@@ -139,7 +141,9 @@ export default function HorizontalImageCarousel() {
         onClick={goToNext}
         className="absolute top-1/2 right-3 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-background/70 text-2xl leading-none text-foreground transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:right-6"
       >
-        {">"}
+        <span data-navigation-arrow="forward" aria-hidden="true">
+          {">"}
+        </span>
       </button>
     </section>
   );
