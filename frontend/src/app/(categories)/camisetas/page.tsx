@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function CamisetasPage() {
-  return <CategoryPage title="Camisetas" />;
+  return <CategoryPage title="Camisetas" category="camisetas" />;
 }

@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function ShortsPage() {
-  return <CategoryPage title="Shorts" />;
+  return <CategoryPage title="Shorts" category="shorts" />;
 }

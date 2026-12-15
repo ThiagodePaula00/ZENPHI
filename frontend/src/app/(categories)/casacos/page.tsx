@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function CasacosPage() {
-  return <CategoryPage title="Casacos" />;
+  return <CategoryPage title="Casacos" category="casacos" />;
 }
