@@ -2,58 +2,23 @@
 
 import { IconArrowDown, IconArrowUpRight, IconX } from "@tabler/icons-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { addToBag, getBagTarget } from "../../../lib/bag";
 
-type Product = {
+export type ShowcaseProduct = {
   id: string;
-  number: string;
+  slug: string;
   name: string;
-  image: string;
+  image: string | null;
+  hasStock: boolean;
 };
 
-const products: Product[] = [
-  {
-    id: "produto-1",
-    number: "01",
-    name: "Produto-1",
-    image: "/images/rotateImages/produto-1.png",
-  },
-  {
-    id: "produto-2",
-    number: "02",
-    name: "Produto-2",
-    image: "/images/rotateImages/produto-2.png",
-  },
-  {
-    id: "produto-3",
-    number: "03",
-    name: "Produto-3",
-    image: "/images/rotateImages/produto-3.png",
-  },
-  {
-    id: "produto-4",
-    number: "04",
-    name: "Produto-4",
-    image: "/images/rotateImages/produto-4.avif",
-  },
-  {
-    id: "produto-5",
-    number: "05",
-    name: "Produto-5",
-    image: "/images/rotateImages/produto-5.png",
-  },
-  {
-    id: "produto-6",
-    number: "06",
-    name: "Produto-6",
-    image: "/images/rotateImages/produto-6.png",
-  },
-];
+type ProductShowcaseProps = {
+  products: ShowcaseProduct[];
+};
 
-const STEP = (Math.PI * 2) / products.length;
-const OMEGA = STEP / 4.2;
 const BASE_SCALE = 0.97;
 
 type Anim = {
@@ -86,7 +51,10 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export default function ProductShowcase() {
+export default function ProductShowcase({ products }: ProductShowcaseProps) {
+  const stepAngle = (Math.PI * 2) / products.length;
+  const angularSpeed = stepAngle / 4.2;
+
   const stageRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -161,7 +129,7 @@ export default function ProductShowcase() {
     const target = getBagTarget();
     const image = item?.querySelector("img");
 
-    if (!item || !target || !image || prefersReducedMotion()) {
+    if (!item || !target || !image || !products[index]?.image || prefersReducedMotion()) {
       addToBag();
       return;
     }
@@ -188,7 +156,7 @@ export default function ProductShowcase() {
     const cpY = Math.max(0, Math.min(rect.top, endCy - h / 2) - 0.12 * h) - rect.top;
 
     const fly = document.createElement("img");
-    fly.src = products[index].image;
+    fly.src = products[index].image ?? "";
     fly.alt = "";
     fly.setAttribute("aria-hidden", "true");
     Object.assign(fly.style, {
@@ -246,7 +214,7 @@ export default function ProductShowcase() {
       .catch(() => {
         fly.remove();
       });
-  }, []);
+  }, [products]);
 
   useEffect(() => {
     return () => {
@@ -303,7 +271,7 @@ export default function ProductShowcase() {
       let maxCos = -2;
 
       for (let i = 0; i < products.length; i++) {
-        const theta = a.base + i * STEP;
+        const theta = a.base + i * stepAngle;
         const cos = Math.cos(theta);
         const sin = Math.sin(theta);
         const k = (1 + cos) / 2;
@@ -404,7 +372,7 @@ export default function ProductShowcase() {
       if (a.visible && !document.hidden) {
         if (openRef.current === null && !a.dragging) {
           if (!reduce) {
-            a.base += OMEGA * (dt / 1000) * a.autoW;
+            a.base += angularSpeed * (dt / 1000) * a.autoW;
           }
 
           if (a.flingActive) {
@@ -547,7 +515,7 @@ export default function ProductShowcase() {
       window.removeEventListener("pointerup", onWindowPointerUp);
       window.removeEventListener("pointercancel", onWindowPointerUp);
     };
-  }, []);
+  }, [angularSpeed, products.length, stepAngle]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -611,15 +579,17 @@ export default function ProductShowcase() {
               if (openRef.current === null) setHovered(index);
             }}
           >
-            <Image
-              className="pointer-events-none object-contain select-none"
-              src={product.image}
-              alt=""
-              fill
-              loading="lazy"
-              sizes="(max-width: 820px) 86vw, (max-width: 1444px) 36vw, 520px"
-              draggable={false}
-            />
+            {product.image ? (
+              <Image
+                className="pointer-events-none object-contain select-none"
+                src={product.image}
+                alt=""
+                fill
+                loading="lazy"
+                sizes="(max-width: 820px) 86vw, (max-width: 1444px) 36vw, 520px"
+                draggable={false}
+              />
+            ) : null}
           </div>
         ))}
 
@@ -642,7 +612,7 @@ export default function ProductShowcase() {
         <button
           ref={closeRef}
           data-no-drag
-          className="absolute top-1/2 left-1/2 z-330 grid size-11 cursor-pointer place-items-center rounded-full border border-border bg-background/80 text-foreground opacity-0 backdrop-blur-sm transition-[border-color] duration-200 hover:border-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+          className="absolute top-1/2 left-1/2 z-330 grid size-11 cursor-pointer place-items-center rounded-full border border-border bg-background/80 text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
           type="button"
           aria-label="Fechar produto"
           tabIndex={open !== null ? 0 : -1}
@@ -663,20 +633,26 @@ export default function ProductShowcase() {
           <h2 className="mt-3 text-[clamp(1.45rem,2.4vw,2.1rem)] leading-[1.15] tracking-[-0.01em]">
             {openProduct.name}
           </h2>
-          <a
+          <Link
+            data-press-feedback
             className="mt-6 inline-flex min-h-11 items-center gap-2 border-b border-foreground pb-1 text-[0.64rem] uppercase tracking-[0.2em] text-foreground no-underline transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-            href="#"
+            href={`/produto/${openProduct.slug}`}
           >
             Ir ao Produto
             <IconArrowUpRight className="size-4" stroke={1.5} aria-hidden="true" />
-          </a>
+          </Link>
           <button
             data-no-drag
-            className="mt-5 flex min-h-11 w-full cursor-pointer items-center justify-center border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+            className="mt-5 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
             type="button"
+            disabled={!openProduct.hasStock}
             onClick={() => flyToBag(openProductIndex)}
           >
-            {added ? "Adicionado ✓" : "Adicionar ao carrinho"}
+            {!openProduct.hasStock
+              ? "Indisponível"
+              : added
+                ? "Adicionado ✓"
+                : "Adicionar ao carrinho"}
           </button>
         </div>
       </div>

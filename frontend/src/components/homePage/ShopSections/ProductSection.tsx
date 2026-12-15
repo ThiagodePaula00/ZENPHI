@@ -1,11 +1,19 @@
+import type { ProductListItem } from "../../../lib/api";
+import ProductGrid from "../../ProductGrid";
+import EmptyState from "../../EmptyState";
 import SectionHeading from "./SectionHeading";
 
 type ProductSectionProps = {
   id: string;
   title: string;
+  products: ProductListItem[];
 };
 
-export default function ProductSection({ id, title }: ProductSectionProps) {
+export default function ProductSection({
+  id,
+  title,
+  products,
+}: ProductSectionProps) {
   return (
     <section
       id={id}
@@ -15,13 +23,16 @@ export default function ProductSection({ id, title }: ProductSectionProps) {
       <SectionHeading
         title={title}
         titleId={`${id}-title`}
-        href={`#${id}-products`}
+        href={id === "ofertas" ? "/ofertas" : "/produtos"}
       />
-      <div
-        id={`${id}-products`}
-        className="min-h-[clamp(16rem,32vw,26rem)]"
-        aria-hidden="true"
-      />
+
+      {products.length > 0 ? (
+        <ProductGrid products={products} layout="home" />
+      ) : (
+        <EmptyState>
+          {`Nenhum produto em ${title.toLocaleLowerCase("pt-BR")} por enquanto.`}
+        </EmptyState>
+      )}
     </section>
   );
 }

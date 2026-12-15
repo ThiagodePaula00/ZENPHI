@@ -1,8 +1,30 @@
+"use client";
+
+import { useState } from "react";
+
+import type { ProductCategory, ProductListItem } from "../../../lib/api";
+import { categoryLabel } from "../../../lib/catalog";
+import EmptyState from "../../EmptyState";
+import ProductGrid from "../../ProductGrid";
 import SectionHeading from "./SectionHeading";
 
-const categories = ["Camisas", "Moletoms", "Calças", "Shorts", "Acessórios"];
+const CATEGORIES: ProductCategory[] = [
+  "camisetas",
+  "casacos",
+  "calcas",
+  "shorts",
+  "acessorios",
+];
 
-export default function ExploreSection() {
+type ExploreSectionProps = {
+  products: ProductListItem[];
+};
+
+export default function ExploreSection({ products }: ExploreSectionProps) {
+  const [active, setActive] = useState<ProductCategory>("camisetas");
+
+  const filtered = products.filter((product) => product.category === active);
+
   return (
     <section
       id="explore"
@@ -12,29 +34,43 @@ export default function ExploreSection() {
       <SectionHeading
         title="Principais items"
         titleId="explore-title"
-        href="#explore-products"
+        href="/produtos"
       />
 
       <nav aria-label="Categorias para explorar">
         <ul className="flex flex-wrap items-center gap-2">
-          {categories.map((category) => (
-            <li key={category}>
-              <a
-                className="inline-flex min-h-9 items-center border border-border px-3 text-xs uppercase tracking-wide no-underline transition-colors hover:border-foreground hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-                href="#"
-              >
-                {category}
-              </a>
-            </li>
-          ))}
+          {CATEGORIES.map((category) => {
+            const isActive = category === active;
+
+            return (
+              <li key={category}>
+                <button
+                  className={`inline-flex min-h-9 cursor-pointer items-center border px-3 rounded-md text-xs uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${
+                    isActive
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border hover:bg-foreground hover:text-background"
+                  }`}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setActive(category)}
+                >
+                  {categoryLabel(category)}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </nav>
 
-      <div
-        id="explore-products"
-        className="min-h-[clamp(16rem,32vw,26rem)]"
-        aria-hidden="true"
-      />
+      {filtered.length > 0 ? (
+        <div key={active} className="filter-fade-in">
+          <ProductGrid products={filtered} layout="home" />
+        </div>
+      ) : (
+        <EmptyState>
+          {`Nenhum produto em ${categoryLabel(active).toLocaleLowerCase("pt-BR")} por enquanto.`}
+        </EmptyState>
+      )}
     </section>
   );
 }
