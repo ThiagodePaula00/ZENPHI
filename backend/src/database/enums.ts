@@ -1,0 +1,29 @@
+export const PRODUCT_CATEGORIES = [
+  'camisetas',
+  'calcas',
+  'casacos',
+  'shorts',
+  'acessorios',
+] as const;
+
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+export const PRODUCT_SIZES = ['pp', 'p', 'm', 'g', 'gg', 'u'] as const;
+
+export type ProductSize = (typeof PRODUCT_SIZES)[number];
+
+export const CATEGORY_LABELS: Record<ProductCategory, string> = {
+  camisetas: 'Camisetas',
+  calcas: 'Calças',
+  casacos: 'Casacos',
+  shorts: 'Shorts',
+  acessorios: 'Acessórios',
+};
+
+export function isProductCategory(value: unknown): value is ProductCategory {
+  return PRODUCT_CATEGORIES.includes(value as ProductCategory);
+}
+
+export function isProductSize(value: unknown): value is ProductSize {
+  return PRODUCT_SIZES.includes(value as ProductSize);
+}
