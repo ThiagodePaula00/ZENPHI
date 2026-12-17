@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   IconHeart,
   IconMenu2,
+  IconShield,
   IconShoppingCart,
   IconUser,
   IconX,
@@ -16,6 +17,7 @@ import OfferMarquee from "../OfferMarquee";
 import HeaderSearch from "../HeaderSearch";
 import ThemeToggle from "../ThemeToggle";
 import { getBagCount, subscribeBag } from "../../lib/bag";
+import { useAuth } from "../../lib/auth";
 
 type NavItem = {
   label: string;
@@ -30,10 +32,11 @@ const mainNav: NavItem[] = [
   { label: "ACESSÓRIOS", href: "/acessorios" },
 ];
 
-const serviceNav: (NavItem & { icon: Icon })[] = [
-  { label: "Conta", href: "/conta", icon: IconUser },
-  { label: "Favoritos", href: "/favoritos", icon: IconHeart },
-];
+const favoritesNav: NavItem & { icon: Icon } = {
+  label: "Favoritos",
+  href: "/favoritos",
+  icon: IconHeart,
+};
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -50,6 +53,13 @@ export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [showHeader, setShowHeader] = useState(true);
+
+  const { status, user } = useAuth();
+  const accountNav: NavItem & { icon: Icon } =
+    status === "authenticated" && user?.role === "admin"
+      ? { label: "Admin", href: "/admin", icon: IconShield }
+      : { label: "Conta", href: "/conta", icon: IconUser };
+  const serviceNav = [accountNav, favoritesNav];
 
   const bagCount = useSyncExternalStore(subscribeBag, getBagCount, () => 0);
   const previousCount = useRef(bagCount);
@@ -279,6 +289,7 @@ export default function Header() {
             return (
               <Link
                 data-press-feedback
+                data-favorites-target={item.label === "Favoritos" ? "" : undefined}
                 key={item.label}
                 className={`${linkClasses} group`}
                 href={item.href}

@@ -1,0 +1,525 @@
+"use client";
+
+import {
+  IconLock,
+  IconLogout,
+  IconMail,
+  IconPackage,
+  IconTrash,
+  IconUser,
+} from "@tabler/icons-react";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+
+import {
+  ApiError,
+  changeEmail,
+  changePassword,
+  deleteAccount,
+  logout,
+  useAuth,
+} from "../../lib/auth";
+
+type Tab = "orders" | "account";
+
+const inputClasses =
+  "w-full rounded-sm border border-border bg-transparent px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+
+const labelClasses =
+  "block text-[0.6rem] uppercase tracking-[0.18em] text-foreground-muted";
+
+const primaryButtonClasses =
+  "flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-foreground bg-foreground px-5 text-[0.62rem] uppercase tracking-[0.18em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40";
+
+const outlineButtonClasses =
+  "flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-transparent px-5 text-[0.62rem] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40";
+
+function passwordIssue(password: string): string | null {
+  if (password.length < 8) return "A senha precisa ter pelo menos 8 caracteres.";
+  if (password.length > 128) return "A senha pode ter no máximo 128 caracteres.";
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password)) {
+    return "A senha precisa ter letras minúsculas e maiúsculas.";
+  }
+  if (!/[0-9]/.test(password)) return "A senha precisa ter pelo menos um número.";
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return "A senha precisa ter pelo menos um caractere especial.";
+  }
+
+  return null;
+}
+
+function errorText(caught: unknown, fallback: string): string {
+  return caught instanceof ApiError ? caught.message : fallback;
+}
+
+function OrdersPanel() {
+  return (
+    <section aria-labelledby="account-orders-title">
+      <h2
+        id="account-orders-title"
+        className="text-[0.72rem] uppercase tracking-[0.18em]"
+      >
+        Pedidos
+      </h2>
+      <p className="mt-2 text-xs text-foreground-muted">
+        Acompanhe aqui o histórico das suas compras.
+      </p>
+      <div className="mt-5 border-y border-border py-10 text-center text-sm text-foreground-muted">
+        Você ainda não tem pedidos.
+      </div>
+    </section>
+  );
+}
+
+function AccountDetails() {
+  const router = useRouter();
+  const { user } = useAuth();
+
+  const [logoutConfirm, setLogoutConfirm] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+
+  const [email, setEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailMessage, setEmailMessage] = useState<string | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteAccepted, setDeleteAccepted] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  if (!user) return null;
+
+  async function confirmLogout() {
+    if (logoutBusy) return;
+
+    setLogoutBusy(true);
+
+    try {
+      await logout();
+      router.replace("/");
+    } finally {
+      setLogoutBusy(false);
+      setLogoutConfirm(false);
+    }
+  }
+
+  async function submitEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEmailError(null);
+    setEmailMessage(null);
+
+    const nextEmail = email.trim();
+
+    if (!nextEmail) {
+      setEmailError("Informe o novo e-mail.");
+      return;
+    }
+
+    if (!emailPassword) {
+      setEmailError("Informe sua senha atual.");
+      return;
+    }
+
+    setEmailBusy(true);
+
+    try {
+      await changeEmail(nextEmail, emailPassword);
+      setEmail("");
+      setEmailPassword("");
+      setEmailMessage("E-mail atualizado.");
+    } catch (caught) {
+      setEmailError(errorText(caught, "Não foi possível trocar o e-mail."));
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function submitPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordMessage(null);
+
+    if (!currentPassword) {
+      setPasswordError("Informe sua senha atual.");
+      return;
+    }
+
+    const issue = passwordIssue(newPassword);
+
+    if (issue) {
+      setPasswordError(issue);
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError("As senhas novas não são iguais.");
+      return;
+    }
+
+    if (newPassword === currentPassword) {
+      setPasswordError("A nova senha deve ser diferente da senha atual.");
+      return;
+    }
+
+    setPasswordBusy(true);
+
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordMessage(
+        "Senha alterada. As outras sessões abertas foram encerradas.",
+      );
+    } catch (caught) {
+      setPasswordError(errorText(caught, "Não foi possível trocar a senha."));
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
+  async function submitDelete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDeleteError(null);
+
+    if (!deletePassword) {
+      setDeleteError("Informe sua senha atual.");
+      return;
+    }
+
+    if (!deleteAccepted) {
+      setDeleteError("Confirme que entende que a exclusão é permanente.");
+      return;
+    }
+
+    setDeleteBusy(true);
+
+    try {
+      await deleteAccount(deletePassword);
+      router.replace("/");
+    } catch (caught) {
+      setDeleteError(errorText(caught, "Não foi possível excluir a conta."));
+      setDeleteBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-10">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
+        <div>
+          <h2 className="text-[0.72rem] uppercase tracking-[0.18em]">Conta</h2>
+          <p className="mt-2 text-sm">{user.name}</p>
+          <p className="text-xs text-foreground-muted">{user.email}</p>
+        </div>
+
+        {logoutConfirm ? (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Confirmar saída"
+          >
+            <span className="text-xs text-foreground-muted">
+              Encerrar sessão?
+            </span>
+            <button
+              className={primaryButtonClasses}
+              type="button"
+              disabled={logoutBusy}
+              onClick={() => void confirmLogout()}
+            >
+              <IconLogout className="size-4" stroke={1.75} aria-hidden="true" />
+              {logoutBusy ? "Saindo..." : "Sair"}
+            </button>
+            <button
+              className={outlineButtonClasses}
+              type="button"
+              disabled={logoutBusy}
+              onClick={() => setLogoutConfirm(false)}
+            >
+              Cancelar
+            </button>
+          </div>
+        ) : (
+          <button
+            className={outlineButtonClasses}
+            type="button"
+            onClick={() => setLogoutConfirm(true)}
+          >
+            <IconLogout className="size-4" stroke={1.75} aria-hidden="true" />
+            Sair
+          </button>
+        )}
+      </div>
+
+      <section aria-labelledby="account-email-title">
+        <h3
+          id="account-email-title"
+          className="flex items-center gap-2 text-[0.72rem] uppercase tracking-[0.18em]"
+        >
+          <IconMail className="size-4" stroke={1.75} aria-hidden="true" />
+          Trocar e-mail
+        </h3>
+        <p className="mt-2 text-xs text-foreground-muted">
+          Informe o novo e-mail. Para confirmar, digite sua senha atual.
+        </p>
+
+        <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitEmail} noValidate>
+          <div className="flex flex-col gap-2">
+            <label className={labelClasses} htmlFor="account-email">
+              Novo e-mail
+            </label>
+            <input
+              id="account-email"
+              className={inputClasses}
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className={labelClasses} htmlFor="account-email-password">
+              Senha atual
+            </label>
+            <input
+              id="account-email-password"
+              className={inputClasses}
+              type="password"
+              autoComplete="current-password"
+              maxLength={128}
+              value={emailPassword}
+              onChange={(event) => setEmailPassword(event.target.value)}
+              required
+            />
+          </div>
+
+          {emailError ? (
+            <p className="border-l-2 border-foreground pl-3 text-sm" role="alert">
+              {emailError}
+            </p>
+          ) : null}
+          {emailMessage ? (
+            <p className="border-l-2 border-border pl-3 text-sm text-foreground-muted" role="status">
+              {emailMessage}
+            </p>
+          ) : null}
+
+          <div>
+            <button className={primaryButtonClasses} type="submit" disabled={emailBusy}>
+              {emailBusy ? "Salvando..." : "Salvar e-mail"}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="border-t border-border pt-8" aria-labelledby="account-password-title">
+        <h3
+          id="account-password-title"
+          className="flex items-center gap-2 text-[0.72rem] uppercase tracking-[0.18em]"
+        >
+          <IconLock className="size-4" stroke={1.75} aria-hidden="true" />
+          Trocar senha
+        </h3>
+        <p className="mt-2 text-xs text-foreground-muted">
+          Confirme a senha atual antes de definir a nova. Use 8 ou mais
+          caracteres, com letras maiúsculas e minúsculas, número e caractere
+          especial.
+        </p>
+
+        <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitPassword} noValidate>
+          <div className="flex flex-col gap-2">
+            <label className={labelClasses} htmlFor="account-current-password">
+              Senha atual
+            </label>
+            <input
+              id="account-current-password"
+              className={inputClasses}
+              type="password"
+              autoComplete="current-password"
+              maxLength={128}
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className={labelClasses} htmlFor="account-new-password">
+              Nova senha
+            </label>
+            <input
+              id="account-new-password"
+              className={inputClasses}
+              type="password"
+              autoComplete="new-password"
+              maxLength={128}
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className={labelClasses} htmlFor="account-confirm-password">
+              Confirmar nova senha
+            </label>
+            <input
+              id="account-confirm-password"
+              className={inputClasses}
+              type="password"
+              autoComplete="new-password"
+              maxLength={128}
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              required
+            />
+          </div>
+
+          {passwordError ? (
+            <p className="border-l-2 border-foreground pl-3 text-sm" role="alert">
+              {passwordError}
+            </p>
+          ) : null}
+          {passwordMessage ? (
+            <p className="border-l-2 border-border pl-3 text-sm text-foreground-muted" role="status">
+              {passwordMessage}
+            </p>
+          ) : null}
+
+          <div>
+            <button className={primaryButtonClasses} type="submit" disabled={passwordBusy}>
+              {passwordBusy ? "Salvando..." : "Salvar senha"}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="border-t border-border pt-8" aria-labelledby="account-delete-title">
+        <h3
+          id="account-delete-title"
+          className="flex items-center gap-2 text-[0.72rem] uppercase tracking-[0.18em]"
+        >
+          <IconTrash className="size-4" stroke={1.75} aria-hidden="true" />
+          Excluir conta
+        </h3>
+        <p className="mt-2 max-w-xl text-xs leading-relaxed text-foreground-muted">
+          Esta ação é permanente. A conta, o carrinho e os favoritos serão
+          apagados. Confirme com sua senha atual.
+        </p>
+
+        <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitDelete} noValidate>
+          <div className="flex flex-col gap-2">
+            <label className={labelClasses} htmlFor="account-delete-password">
+              Senha atual
+            </label>
+            <input
+              id="account-delete-password"
+              className={inputClasses}
+              type="password"
+              autoComplete="current-password"
+              maxLength={128}
+              value={deletePassword}
+              onChange={(event) => setDeletePassword(event.target.value)}
+              required
+            />
+          </div>
+
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-foreground-muted">
+            <input
+              id="account-delete-confirm"
+              className="mt-0.5 size-4 accent-foreground"
+              type="checkbox"
+              checked={deleteAccepted}
+              onChange={(event) => setDeleteAccepted(event.target.checked)}
+            />
+            Entendo que a exclusão é permanente e não pode ser desfeita.
+          </label>
+
+          {deleteError ? (
+            <p className="border-l-2 border-foreground pl-3 text-sm" role="alert">
+              {deleteError}
+            </p>
+          ) : null}
+
+          <div>
+            <button className={primaryButtonClasses} type="submit" disabled={deleteBusy}>
+              {deleteBusy ? "Excluindo..." : "Excluir minha conta"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+export default function AccountPanel() {
+  const [tab, setTab] = useState<Tab>("orders");
+
+  return (
+    <div className="flex flex-col gap-8 text-left">
+      <div
+        className="relative grid grid-cols-2 gap-1 rounded-md border border-border p-1"
+        role="tablist"
+        aria-label="Seções da conta"
+      >
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.375rem)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            tab === "account" ? "translate-x-[calc(100%+0.25rem)]" : "translate-x-0"
+          }`}
+        />
+        <button
+          id="account-tab-orders"
+          className={`relative z-10 flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-sm text-[0.64rem] uppercase tracking-[0.18em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${
+            tab === "orders"
+              ? "text-background"
+              : "text-foreground-muted hover:text-foreground"
+          }`}
+          type="button"
+          role="tab"
+          aria-selected={tab === "orders"}
+          aria-controls="account-panel-orders"
+          onClick={() => setTab("orders")}
+        >
+          <IconPackage className="size-4" stroke={1.75} aria-hidden="true" />
+          Pedidos
+        </button>
+        <button
+          id="account-tab-account"
+          className={`relative z-10 flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-sm text-[0.64rem] uppercase tracking-[0.18em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${
+            tab === "account"
+              ? "text-background"
+              : "text-foreground-muted hover:text-foreground"
+          }`}
+          type="button"
+          role="tab"
+          aria-selected={tab === "account"}
+          aria-controls="account-panel-account"
+          onClick={() => setTab("account")}
+        >
+          <IconUser className="size-4" stroke={1.75} aria-hidden="true" />
+          Conta
+        </button>
+      </div>
+
+      {tab === "orders" ? (
+        <div id="account-panel-orders" role="tabpanel" aria-labelledby="account-tab-orders">
+          <OrdersPanel />
+        </div>
+      ) : (
+        <div id="account-panel-account" role="tabpanel" aria-labelledby="account-tab-account">
+          <AccountDetails />
+        </div>
+      )}
+    </div>
+  );
+}

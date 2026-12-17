@@ -1,5 +1,11 @@
-import ServicePage from "../../../components/ServicePage";
+import type { Metadata } from "next";
+
+import AccountContent from "../../../components/AccountContent";
+
+export const metadata: Metadata = {
+  title: "Minha conta",
+};
 
 export default function AccountPage() {
-  return <ServicePage title="Minha conta" caption="Área do usuário" />;
+  return <AccountContent />;
 }

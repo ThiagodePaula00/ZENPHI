@@ -7,12 +7,14 @@ import Header from "../Header";
 type ServicePageProps = {
   title: string;
   caption: string;
+  align?: "center" | "start";
   children?: ReactNode;
 };
 
 export default function ServicePage({
   title,
   caption,
+  align = "center",
   children,
 }: ServicePageProps) {
   return (
@@ -32,7 +34,9 @@ export default function ServicePage({
 
         {children ? (
           <section
-            className="mt-14 flex flex-1 items-center justify-center"
+            className={`mt-14 flex flex-1 justify-center ${
+              align === "start" ? "items-start" : "items-center"
+            }`}
             aria-live="polite"
           >
             <Container>
