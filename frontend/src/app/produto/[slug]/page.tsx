@@ -86,7 +86,11 @@ export default async function ProductPage({ params }: PageProps) {
             <span className="text-foreground">{product.name}</span>
           </nav>
 
-          <ProductColorProvider initialColorName={initialColorName}>
+          <ProductColorProvider
+            key={product.slug}
+            initialColorName={initialColorName}
+            variants={product.variants}
+          >
             <div className="mx-auto grid max-w-272 gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16">
               <ProductGallery name={product.name} images={product.images} />
 
@@ -115,7 +119,7 @@ export default async function ProductPage({ params }: PageProps) {
                   ) : null}
                 </div>
 
-                <ProductPurchase variants={product.variants} />
+                <ProductPurchase key={product.slug} variants={product.variants} />
 
                 <div className="mt-8 border-y border-border">
                   <details className="group border-b border-border py-3">

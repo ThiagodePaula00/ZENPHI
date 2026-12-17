@@ -1,43 +1,30 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import type { ProductSize } from "../../lib/api";
-import { addToBag } from "../../lib/bag";
-import { SIZE_ORDER, sizeLabel } from "../../lib/catalog";
+import { ApiError, apiFetch, useAuth } from "../../lib/auth";
+import { setBagCount } from "../../lib/bag";
+import { sizeLabel } from "../../lib/catalog";
 import { useProductColor } from "../ProductColor";
-
-type Variant = {
-  id: string;
-  size: ProductSize;
-  colorName: string;
-  colorHex: string | null;
-  stockQuantity: number;
-};
+import type { ProductVariantOption } from "../ProductColor";
 
 type ProductPurchaseProps = {
-  variants: Variant[];
+  variants: ProductVariantOption[];
 };
 
-function firstAvailable(variants: Variant[]): Variant | null {
-  return variants.find((variant) => variant.stockQuantity > 0) ?? variants[0] ?? null;
-}
+type CartResponse = {
+  itemCount: number;
+};
 
 export default function ProductPurchase({ variants }: ProductPurchaseProps) {
-  const initial = firstAvailable(variants);
-  const [size, setSize] = useState<ProductSize | null>(initial?.size ?? null);
-  const sharedColor = useProductColor();
-  const [localColorName, setLocalColorName] = useState<string | null>(
-    initial?.colorName ?? null,
-  );
-  // The selected color also updates the gallery when both controls share context.
-  const colorName = sharedColor ? sharedColor.colorName : localColorName;
+  const shared = useProductColor();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { status } = useAuth();
   const [added, setAdded] = useState(false);
-
-  function setColorName(next: string | null) {
-    setLocalColorName(next);
-    sharedColor?.setColorName(next);
-  }
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -46,19 +33,20 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
     };
   }, []);
 
-  const sizes = SIZE_ORDER.filter((item) =>
-    variants.some((variant) => variant.size === item),
-  );
+  if (!shared) {
+    throw new Error("ProductPurchase precisa de ProductColorProvider.");
+  }
 
-  const colors = variants.filter((variant) => variant.size === size);
-
-  const selected =
-    variants.find(
-      (variant) =>
-        variant.size === size &&
-        variant.colorName === colorName &&
-        variant.stockQuantity > 0,
-    ) ?? null;
+  const {
+    size,
+    sizes,
+    colors,
+    selected,
+    pickSize,
+    setColorName,
+    colorName,
+    favoriteMessage,
+  } = shared;
 
   const stock = selected?.stockQuantity ?? 0;
   const available = selected !== null;
@@ -69,27 +57,41 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       ? `Últimas ${stock} unidades`
       : "Em estoque";
 
-  function selectSize(next: ProductSize) {
-    setSize(next);
-    setAdded(false);
+  function requireLogin(): boolean {
+    if (status === "authenticated") return true;
 
-    const forSize = variants.filter((variant) => variant.size === next);
-    const current = forSize.find(
-      (variant) => variant.colorName === colorName && variant.stockQuantity > 0,
-    );
-    const fallback = firstAvailable(forSize);
-
-    setColorName(current?.colorName ?? fallback?.colorName ?? null);
+    router.push(`/entrar?next=${encodeURIComponent(pathname)}`);
+    return false;
   }
 
-  function add() {
-    if (!available) return;
+  async function add() {
+    if (!available || !selected || busy) return;
 
-    addToBag();
-    setAdded(true);
+    if (!requireLogin()) return;
 
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setAdded(false), 1800);
+    setBusy(true);
+    setMessage(null);
+
+    try {
+      const cart = await apiFetch<CartResponse>("/cart/items", {
+        method: "POST",
+        body: { variantId: selected.id, quantity: 1 },
+      });
+
+      setBagCount(cart.itemCount);
+      setAdded(true);
+
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setAdded(false), 1800);
+    } catch (caught) {
+      setMessage(
+        caught instanceof ApiError
+          ? caught.message
+          : "Não foi possível adicionar ao carrinho.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   const buttonLabel = !available
@@ -97,6 +99,8 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
     : added
       ? "Adicionado ✓"
       : "Adicionar ao carrinho";
+
+  const feedback = favoriteMessage ?? message;
 
   return (
     <div className="mt-8">
@@ -129,7 +133,11 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
                 type="button"
                 aria-pressed={isActive}
                 aria-disabled={!inStock}
-                onClick={() => selectSize(item)}
+                onClick={() => {
+                  pickSize(item);
+                  setAdded(false);
+                  setMessage(null);
+                }}
               >
                 {sizeLabel(item)}
               </button>
@@ -161,6 +169,7 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
                 onClick={() => {
                   setColorName(variant.colorName);
                   setAdded(false);
+                  setMessage(null);
                 }}
               >
                 <span
@@ -182,11 +191,21 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       <button
         className="mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
         type="button"
-        disabled={!available}
+        disabled={!available || busy}
         onClick={add}
       >
-        {buttonLabel}
+        {busy ? "Aguarde..." : buttonLabel}
       </button>
+
+      {feedback ? (
+        <p
+          className="mt-3 text-center text-xs text-foreground-muted"
+          role="status"
+          aria-live="polite"
+        >
+          {feedback}
+        </p>
+      ) : null}
 
       <button
         className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
@@ -195,7 +214,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       >
         Comprar agora
       </button>
-
     </div>
   );
 }

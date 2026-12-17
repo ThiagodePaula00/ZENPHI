@@ -1,4 +1,4 @@
-"use client"
+"use client";
 
 import {
   IconChevronLeft,
@@ -7,10 +7,20 @@ import {
 } from "@tabler/icons-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 
-import type { ProductListItem } from "../../lib/api";
-import { discountPercent, formatPrice } from "../../lib/catalog";
+import type { ProductListItem, ProductSize } from "../../lib/api";
+import { ApiError, useAuth } from "../../lib/auth";
+import { flyToFavorites } from "../../lib/bag";
+import { discountPercent, formatPrice, sizeLabel, SIZE_ORDER } from "../../lib/catalog";
+import {
+  loadFavorites,
+  resetFavorites,
+  setFavorite,
+  useFavoriteIds,
+} from "../../lib/favorites";
 
 type ProductCardProps = {
   product: ProductListItem;
@@ -18,6 +28,16 @@ type ProductCardProps = {
 };
 
 type GalleryImage = ProductListItem["images"][number];
+
+function subscribeMobile(listener: () => void) {
+  const query = window.matchMedia("(max-width: 1023px)");
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+function isMobileViewport() {
+  return window.matchMedia("(max-width: 1023px)").matches;
+}
 
 function sameColor(a: string, b: string): boolean {
   return (
@@ -27,6 +47,16 @@ function sameColor(a: string, b: string): boolean {
 }
 
 export default function ProductCard({ product, priority }: ProductCardProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { status } = useAuth();
+  const favoriteIds = useFavoriteIds();
+  const isMobile = useSyncExternalStore(
+    subscribeMobile,
+    isMobileViewport,
+    () => false,
+  );
+
   const discount = discountPercent(product.priceCents, product.compareAtPriceCents);
   // Images for each color are grouped in API order. The card starts with the
   // first color, and the swatches below the name switch to the selected color.
@@ -50,6 +80,9 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
       });
     }
   }
+
+  const [cardEl, setCardEl] = useState<HTMLDivElement | null>(null);
+  const imageRef = useRef<HTMLDivElement | null>(null);
   const [pickedColor, setPickedColor] = useState<string | null>(null);
   const group =
     colorGroups.find((color) => color.name === pickedColor) ?? colorGroups[0];
@@ -64,15 +97,70 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
   const multiple = images.length > 1;
 
   const [active, setActive] = useState(0);
-  const [liked, setLiked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickColorName, setPickColorName] = useState<string | null>(null);
+  const [pickSize, setPickSize] = useState<ProductSize | null>(null);
+  const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   // The grid downloads only the cover and the second photo. Other photos load
   // the first time the user navigates to them.
   const [loaded, setLoaded] = useState<number[]>([0, 1]);
+
+  useEffect(() => {
+    if (status === "authenticated") {
+      void loadFavorites();
+    } else if (status === "anonymous") {
+      resetFavorites();
+    }
+  }, [status]);
+
+  const variants = product.variants ?? [];
+  const inStock = variants.filter((variant) => variant.stockQuantity > 0);
+  const forColor = group
+    ? variants.filter((variant) => sameColor(variant.colorName, group.name))
+    : [];
+  const selected =
+    forColor.find((variant) => variant.stockQuantity > 0) ??
+    inStock[0] ??
+    null;
+  const selectedFavorited = selected ? favoriteIds.has(selected.id) : false;
+  const hasAnyFavorite = variants.some((variant) => favoriteIds.has(variant.id));
+
+  const pickerColors: string[] = [];
+
+  for (const variant of inStock) {
+    if (!pickerColors.some((name) => sameColor(name, variant.colorName))) {
+      pickerColors.push(variant.colorName);
+    }
+  }
+
+  const pickerSizes = SIZE_ORDER.filter((size) =>
+    inStock.some(
+      (variant) =>
+        variant.size === size &&
+        pickColorName !== null &&
+        sameColor(variant.colorName, pickColorName),
+    ),
+  );
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPickerOpen(false);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pickerOpen]);
 
   function pickColor(name: string) {
     setPickedColor(name);
     setActive(0);
     setLoaded([0, 1]);
+    setMessage(null);
   }
 
   function show(index: number) {
@@ -86,8 +174,106 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
     show((active + direction + images.length) % images.length);
   }
 
+  function requireLogin(): boolean {
+    if (status === "authenticated") return true;
+
+    router.push(`/entrar?next=${encodeURIComponent(pathname)}`);
+    return false;
+  }
+
+  function openPicker() {
+    const initialColor =
+      inStock.find((variant) =>
+        group ? sameColor(variant.colorName, group.name) : false,
+      )?.colorName ??
+      inStock[0]?.colorName ??
+      null;
+    const initialSize = initialColor
+      ? (inStock.find(
+          (variant) =>
+            sameColor(variant.colorName, initialColor) && variant.stockQuantity > 0,
+        )?.size ?? null)
+      : null;
+
+    setPickColorName(initialColor);
+    setPickSize(initialSize);
+    setPickerMessage(null);
+    setPickerOpen(true);
+  }
+
+  async function addFavorite(variantId: string) {
+    if (busy) return;
+
+    setBusy(true);
+    setMessage(null);
+    setPickerMessage(null);
+
+    try {
+      await setFavorite(variantId, true);
+      setPickerOpen(false);
+      flyToFavorites(
+        imageRef.current,
+        images[active]?.url ?? images[0]?.url ?? product.imageUrl,
+      );
+    } catch (caught) {
+      const text =
+        caught instanceof ApiError
+          ? caught.message
+          : "Não foi possível atualizar os favoritos.";
+      setMessage(text);
+      setPickerMessage(text);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeSelectedFavorite() {
+    if (!selected || busy) return;
+
+    if (!requireLogin()) return;
+
+    setBusy(true);
+    setMessage(null);
+
+    try {
+      await setFavorite(selected.id, false);
+    } catch (caught) {
+      setMessage(
+        caught instanceof ApiError
+          ? caught.message
+          : "Não foi possível atualizar os favoritos.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onHeartClick() {
+    if (!selected || busy) return;
+
+    if (!requireLogin()) return;
+
+    if (selectedFavorited) {
+      void removeSelectedFavorite();
+      return;
+    }
+
+    openPicker();
+  }
+
+  function confirmPicker() {
+    if (!pickColorName || !pickSize) return;
+
+    const target = inStock.find(
+      (variant) =>
+        sameColor(variant.colorName, pickColorName) && variant.size === pickSize,
+    );
+
+    if (target) void addFavorite(target.id);
+  }
+
   return (
-    <div className="group" data-no-reveal>
+    <div ref={setCardEl} className="group" data-no-reveal>
       <div
         className="relative aspect-4/5 w-full overflow-hidden rounded-md bg-foreground/5"
         onPointerEnter={() => {
@@ -97,21 +283,23 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
           setActive(0);
         }}
       >
-        {images.map((image, index) =>
-          loaded.includes(index) ? (
-            <Image
-              key={image.url}
-              className={`object-contain transition-opacity duration-500 ease-out ${
-                index === active ? "opacity-100" : "opacity-0"
-              }`}
-              src={image.url}
-              alt={image.alt || product.name}
-              fill
-              priority={priority && index === 0}
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            />
-          ) : null,
-        )}
+        <div ref={imageRef} className="absolute inset-0">
+          {images.map((image, index) =>
+            loaded.includes(index) ? (
+              <Image
+                key={image.url}
+                className={`object-contain transition-opacity duration-500 ease-out ${
+                  index === active ? "opacity-100" : "opacity-0"
+                }`}
+                src={image.url}
+                alt={image.alt || product.name}
+                fill
+                priority={priority && index === 0}
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+              />
+            ) : null,
+          )}
+        </div>
 
         <Link
           className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-foreground"
@@ -120,21 +308,22 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
         />
 
         <button
-          className="absolute top-1.5 right-1.5 z-20 grid size-9 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          className="absolute top-1.5 right-1.5 z-20 grid size-9 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
           type="button"
+          disabled={!selected || busy}
           aria-label={
-            liked
+            selectedFavorited
               ? `Remover ${product.name} dos favoritos`
               : `Salvar ${product.name} nos favoritos`
           }
-          aria-pressed={liked}
-          onClick={() => setLiked((current) => !current)}
+          aria-pressed={hasAnyFavorite}
+          onClick={onHeartClick}
         >
           <IconHeart
             data-interaction-heart
             className="size-4"
             stroke={1.5}
-            fill={liked ? "currentColor" : "none"}
+            fill={hasAnyFavorite ? "currentColor" : "none"}
             aria-hidden="true"
           />
         </button>
@@ -234,7 +423,149 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
             </span>
           ) : null}
         </p>
+
+        {message ? (
+          <p
+            className="text-center text-[0.65rem] text-foreground-muted"
+            role="status"
+            aria-live="polite"
+          >
+            {message}
+          </p>
+        ) : null}
       </div>
+
+      {pickerOpen
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-2000 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-sm"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPickerOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-xs rounded-md border border-border bg-background p-5 text-left normal-case tracking-normal text-foreground shadow-[0_18px_40px_rgba(0,0,0,0.25)]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`fav-picker-title-${product.id}`}
+          >
+            <p className="text-[0.6rem] uppercase tracking-[0.2em] text-foreground-muted">
+              Favoritar
+            </p>
+            <h4
+              id={`fav-picker-title-${product.id}`}
+              className="mt-1 text-sm uppercase tracking-[0.12em]"
+            >
+              {product.name}
+            </h4>
+
+            <fieldset className="mt-4">
+              <legend className="text-[0.58rem] uppercase tracking-[0.2em] text-foreground-muted">
+                Cor
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {pickerColors.map((name) => {
+                  const active = pickColorName
+                    ? sameColor(pickColorName, name)
+                    : false;
+                  const hex =
+                    variants.find((variant) => sameColor(variant.colorName, name))
+                      ?.colorHex ?? null;
+
+                  return (
+                    <button
+                      key={name}
+                      className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-sm border px-2.5 text-[0.62rem] uppercase tracking-[0.12em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${
+                        active ? "border-foreground" : "border-border"
+                      }`}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setPickColorName(name);
+                        const nextSize = inStock.find(
+                          (variant) =>
+                            sameColor(variant.colorName, name) &&
+                            variant.stockQuantity > 0,
+                        )?.size;
+                        setPickSize(nextSize ?? null);
+                        setPickerMessage(null);
+                      }}
+                    >
+                      <span
+                        className="size-3 rounded-full border border-border"
+                        style={{ backgroundColor: hex ?? "transparent" }}
+                        aria-hidden="true"
+                      />
+                      {name}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <fieldset className="mt-4">
+              <legend className="text-[0.58rem] uppercase tracking-[0.2em] text-foreground-muted">
+                Tamanho
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {pickerSizes.map((size) => {
+                  const active = pickSize === size;
+
+                  return (
+                    <button
+                      key={size}
+                      className={`grid min-h-9 min-w-9 cursor-pointer place-items-center rounded-sm border px-2 text-[0.62rem] uppercase tracking-widest transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${
+                        active
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border"
+                      }`}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setPickSize(size);
+                        setPickerMessage(null);
+                      }}
+                    >
+                      {sizeLabel(size)}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            {pickerMessage ? (
+              <p
+                className="mt-3 text-xs text-foreground-muted"
+                role="status"
+                aria-live="polite"
+              >
+                {pickerMessage}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                className="flex min-h-10 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-4 text-[0.6rem] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                type="button"
+                disabled={!pickColorName || !pickSize || busy}
+                onClick={confirmPicker}
+              >
+                {busy ? "Aguarde..." : "Favoritar"}
+              </button>
+              <button
+                className="min-h-9 cursor-pointer rounded-full border-0 bg-transparent px-4 text-[0.6rem] uppercase tracking-[0.18em] text-foreground-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                type="button"
+                onClick={() => setPickerOpen(false)}
+              >
+                Cancelar
+              </button>
+                </div>
+              </div>
+            </div>,
+            isMobile ? document.body : (cardEl ?? document.body),
+          )
+        : null}
     </div>
   );
 }

@@ -3,9 +3,11 @@
 import { IconArrowDown, IconArrowUpRight, IconX } from "@tabler/icons-react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { addToBag, getBagTarget } from "../../../lib/bag";
+import { ApiError, apiFetch, useAuth } from "../../../lib/auth";
+import { flyToBag, setBagCount } from "../../../lib/bag";
 
 export type ShowcaseProduct = {
   id: string;
@@ -13,6 +15,7 @@ export type ShowcaseProduct = {
   name: string;
   image: string | null;
   hasStock: boolean;
+  variantId: string | null;
 };
 
 type ProductShowcaseProps = {
@@ -59,11 +62,16 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const addedTimerRef = useRef<number | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const { status } = useAuth();
 
   const [front, setFront] = useState(0);
   const [hovered, setHovered] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [added, setAdded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
   const openRef = useRef<number | null>(null);
   const anim = useRef<Anim>({
@@ -101,6 +109,7 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
     setOpen(index);
     setHovered(null);
     setAdded(false);
+    setMessage(null);
     const a = anim.current;
     a.dFrom = a.d;
     a.dTo = 1;
@@ -119,102 +128,42 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
     setOpen(null);
   }, []);
 
-  const flyToBag = useCallback((index: number) => {
-    setAdded(true);
+  const addToCart = useCallback(async () => {
+    if (busy || !openProduct) return;
 
-    if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current);
-    addedTimerRef.current = window.setTimeout(() => setAdded(false), 1800);
-
-    const item = itemRefs.current[index];
-    const target = getBagTarget();
-    const image = item?.querySelector("img");
-
-    if (!item || !target || !image || !products[index]?.image || prefersReducedMotion()) {
-      addToBag();
+    if (status !== "authenticated") {
+      router.push(`/entrar?next=${encodeURIComponent(pathname)}`);
       return;
     }
 
-    const rect = image.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-    const w = rect.width;
-    const h = rect.height;
+    if (!openProduct.hasStock || !openProduct.variantId) return;
 
-    if (!w || !h) {
-      addToBag();
-      return;
-    }
+    setBusy(true);
+    setMessage(null);
 
-    const endCx = targetRect.left + targetRect.width / 2;
-    const endCy = targetRect.top + targetRect.height / 2;
-    const ex = endCx - w / 2 - rect.left;
-    const ey = endCy - h / 2 - rect.top;
-    const finalScale = Math.max(
-      0.04,
-      (Math.min(targetRect.width, targetRect.height) * 0.9) / Math.max(w, h),
-    );
-    const cpX = 0.62 * ex;
-    const cpY = Math.max(0, Math.min(rect.top, endCy - h / 2) - 0.12 * h) - rect.top;
-
-    const fly = document.createElement("img");
-    fly.src = products[index].image ?? "";
-    fly.alt = "";
-    fly.setAttribute("aria-hidden", "true");
-    Object.assign(fly.style, {
-      position: "fixed",
-      left: `${rect.left}px`,
-      top: `${rect.top}px`,
-      width: `${w}px`,
-      height: `${h}px`,
-      objectFit: "contain",
-      zIndex: "1000",
-      pointerEvents: "none",
-      transformOrigin: "center",
-      willChange: "transform",
-      filter: "drop-shadow(0 10px 14px rgba(0, 0, 0, 0.18))",
-    });
-    document.body.appendChild(fly);
-
-    const bezier = (from: number, control: number, to: number, t: number) => {
-      const rest = 1 - t;
-
-      return rest * rest * from + 2 * rest * t * control + t * t * to;
-    };
-
-    const frames: Keyframe[] = [];
-
-    for (let step = 0; step < 25; step++) {
-      const t = step / 24;
-      const scale =
-        t < 0.12
-          ? 1 + 0.06 * Math.sin((t / 0.12) * (Math.PI / 2))
-          : 1.06 - (1.06 - finalScale) * Math.pow((t - 0.12) / 0.88, 0.55);
-
-      frames.push({
-        transform: `translate(${bezier(0, cpX, ex, t)}px, ${bezier(
-          0,
-          cpY,
-          ey,
-          t,
-        )}px) scale(${scale}) rotate(${-14 * Math.sin(Math.PI * t)}deg)`,
-        opacity: t > 0.9 ? 1 - ((t - 0.9) / 0.1) * 0.6 : 1,
-        offset: t,
+    try {
+      const cart = await apiFetch<{ itemCount: number }>("/cart/items", {
+        method: "POST",
+        body: { variantId: openProduct.variantId, quantity: 1 },
       });
-    }
 
-    fly
-      .animate(frames, {
-        duration: 950,
-        easing: "cubic-bezier(0.45, 0, 0.25, 1)",
-        fill: "forwards",
-      })
-      .finished.then(() => {
-        fly.remove();
-        addToBag();
-      })
-      .catch(() => {
-        fly.remove();
-      });
-  }, [products]);
+      setBagCount(cart.itemCount);
+      setAdded(true);
+
+      if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current);
+      addedTimerRef.current = window.setTimeout(() => setAdded(false), 1800);
+
+      flyToBag(itemRefs.current[openProductIndex] ?? null, openProduct.image);
+    } catch (caught) {
+      setMessage(
+        caught instanceof ApiError
+          ? caught.message
+          : "Não foi possível adicionar ao carrinho.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, openProduct, openProductIndex, pathname, router, status]);
 
   useEffect(() => {
     return () => {
@@ -645,15 +594,26 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
             data-no-drag
             className="mt-5 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
             type="button"
-            disabled={!openProduct.hasStock}
-            onClick={() => flyToBag(openProductIndex)}
+            disabled={!openProduct.hasStock || !openProduct.variantId || busy}
+            onClick={() => void addToCart()}
           >
-            {!openProduct.hasStock
+            {!openProduct.hasStock || !openProduct.variantId
               ? "Indisponível"
-              : added
-                ? "Adicionado ✓"
-                : "Adicionar ao carrinho"}
+              : busy
+                ? "Aguarde..."
+                : added
+                  ? "Adicionado ✓"
+                  : "Adicionar ao carrinho"}
           </button>
+          {message ? (
+            <p
+              className="mt-3 text-center text-xs text-foreground-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {message}
+            </p>
+          ) : null}
         </div>
       </div>
 

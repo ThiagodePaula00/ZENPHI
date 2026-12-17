@@ -28,7 +28,10 @@ function sameColor(a: string, b: string): boolean {
 }
 
 export default function ProductGallery({ name, images }: ProductGalleryProps) {
-  const colorName = useProductColor()?.colorName ?? null;
+  const shared = useProductColor();
+  const colorName = shared?.colorName ?? null;
+  const liked = shared?.favorited ?? false;
+  const favoriteDisabled = !shared?.selected || shared.favoriteBusy;
   // Keep the selected image for its color, and show the first image when the
   // selected color changes.
   const [picked, setPicked] = useState<{
@@ -50,7 +53,6 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
     picked && picked.color === colorName && picked.index < list.length
       ? picked.index
       : 0;
-  const [liked, setLiked] = useState(false);
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const image = list[active] ?? list[0];
@@ -175,13 +177,16 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
           </div>
 
           <button
-            className="absolute top-3 right-3 z-30 grid size-9 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            className="absolute top-3 right-3 z-30 grid size-9 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
             type="button"
+            disabled={favoriteDisabled}
             aria-label={
               liked ? `Remover ${name} dos favoritos` : `Salvar ${name} nos favoritos`
             }
             aria-pressed={liked}
-            onClick={() => setLiked((current) => !current)}
+            onClick={() => {
+              void shared?.toggleFavorite();
+            }}
           >
             <IconHeart
               data-interaction-heart

@@ -31,6 +31,10 @@ export function sizeLabel(size: ProductSize): string {
   return SIZE_LABELS[size];
 }
 
+export function variantLabel(size: ProductSize, colorName: string): string {
+  return `Tamanho ${SIZE_LABELS[size]} · Cor ${colorName}`;
+}
+
 export function categoryLabel(category: ProductCategory): string {
   return CATEGORY_LABELS[category];
 }

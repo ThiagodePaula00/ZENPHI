@@ -9,6 +9,14 @@ export type ProductCategory =
 
 export type ProductSize = "pp" | "p" | "m" | "g" | "gg" | "u";
 
+export type ProductVariantSummary = {
+  id: string;
+  size: ProductSize;
+  colorName: string;
+  colorHex: string | null;
+  stockQuantity: number;
+};
+
 export type ProductListItem = {
   id: string;
   slug: string;
@@ -23,18 +31,12 @@ export type ProductListItem = {
   sizes: ProductSize[];
   colors: { name: string; hex: string | null }[];
   hasStock: boolean;
+  variants: ProductVariantSummary[];
 };
 
-export type ProductDetail = ProductListItem & {
+export type ProductDetail = Omit<ProductListItem, "variants"> & {
   description: string;
-  variants: {
-    id: string;
-    size: ProductSize;
-    colorName: string;
-    colorHex: string | null;
-    sku: string;
-    stockQuantity: number;
-  }[];
+  variants: (ProductVariantSummary & { sku: string })[];
 };
 
 export type CategorySummary = {

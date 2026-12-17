@@ -54,6 +54,9 @@ async function getShowcaseProducts(): Promise<ShowcaseProduct[]> {
       name: product.name,
       image: `/images/productImages/${photo}`,
       hasStock: product.hasStock,
+      variantId:
+        product.variants.find((variant) => variant.stockQuantity > 0)?.id ??
+        null,
     };
   });
 }
