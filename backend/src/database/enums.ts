@@ -20,6 +20,10 @@ export const CATEGORY_LABELS: Record<ProductCategory, string> = {
   acessorios: 'Acessórios',
 };
 
+export const USER_ROLES = ['user', 'admin'] as const;
+
+export type UserRole = (typeof USER_ROLES)[number];
+
 export function isProductCategory(value: unknown): value is ProductCategory {
   return PRODUCT_CATEGORIES.includes(value as ProductCategory);
 }

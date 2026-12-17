@@ -28,6 +28,7 @@ services:
       PORT: 3002
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
+      TRUST_PROXY_HOPS: 1
     ports:
       - "3002:3002"
     volumes:

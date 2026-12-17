@@ -29,10 +29,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
         return;
       }
 
-      const { message, error } = body as {
+      const { message, error, retryAfter } = body as {
         message?: string | string[];
         error?: string;
+        retryAfter?: number;
       };
+
+      if (status === HttpStatus.TOO_MANY_REQUESTS && typeof retryAfter === 'number') {
+        response.setHeader('Retry-After', String(retryAfter));
+      }
 
       response.status(status).json({
         statusCode: status,

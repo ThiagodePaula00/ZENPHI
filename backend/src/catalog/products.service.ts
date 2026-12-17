@@ -12,6 +12,14 @@ import {
 } from '../database/enums.js';
 import type { ListProductsDto } from './dto/list-products.dto.js';
 
+export type ProductVariantSummary = {
+  id: string;
+  size: ProductSize;
+  colorName: string;
+  colorHex: string | null;
+  stockQuantity: number;
+};
+
 export type ProductListItem = {
   id: string;
   slug: string;
@@ -26,18 +34,12 @@ export type ProductListItem = {
   sizes: ProductSize[];
   colors: { name: string; hex: string | null }[];
   hasStock: boolean;
+  variants: ProductVariantSummary[];
 };
 
-export type ProductDetail = ProductListItem & {
+export type ProductDetail = Omit<ProductListItem, 'variants'> & {
   description: string;
-  variants: {
-    id: string;
-    size: ProductSize;
-    colorName: string;
-    colorHex: string | null;
-    sku: string;
-    stockQuantity: number;
-  }[];
+  variants: (ProductVariantSummary & { sku: string })[];
 };
 
 @Injectable()
@@ -238,6 +240,13 @@ export class ProductsService {
       sizes: [...sizes],
       colors,
       hasStock: withStock.length > 0,
+      variants: variants.map((variant) => ({
+        id: variant.id,
+        size: variant.size,
+        colorName: variant.colorName,
+        colorHex: variant.colorHex,
+        stockQuantity: variant.stockQuantity,
+      })),
     };
   }
 }

@@ -1,7 +1,8 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class ProductCatalog1765500000000 implements MigrationInterface {
-  name = 'ProductCatalog1765500000000';
+  // Keeps the name already stored in "migrations" and used by the seed.
+  name = 'Catalogo0011765500000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

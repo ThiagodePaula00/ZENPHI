@@ -1,11 +1,25 @@
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
+import { CartItem } from '../database/entities/cart-item.entity.js';
+import { Cart } from '../database/entities/cart.entity.js';
+import { Favorite } from '../database/entities/favorite.entity.js';
 import { Product } from '../database/entities/product.entity.js';
 import { ProductImage } from '../database/entities/product-image.entity.js';
 import { ProductVariant } from '../database/entities/product-variant.entity.js';
+import { RefreshToken } from '../database/entities/refresh-token.entity.js';
+import { User } from '../database/entities/user.entity.js';
 
-export const entities = [Product, ProductVariant, ProductImage];
+export const entities = [
+  Product,
+  ProductVariant,
+  ProductImage,
+  User,
+  RefreshToken,
+  Cart,
+  CartItem,
+  Favorite,
+];
 
 const migrations = [
   new URL('../database/migrations/*.js', import.meta.url).pathname,
