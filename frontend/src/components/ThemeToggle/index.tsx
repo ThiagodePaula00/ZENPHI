@@ -57,6 +57,7 @@ export default function ThemeToggle({ overShowcase = false }: ThemeToggleProps) 
 
   return (
     <button
+      data-no-spring
       className={`group relative inline-flex cursor-pointer items-center justify-center border-0 bg-none p-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${tone.base}`}
       type="button"
       onClick={toggleTheme}

@@ -23,7 +23,7 @@ export default function ServicePage({
       <main className="flex flex-1 flex-col pb-16 pt-4">
         <Container>
           <header className="mx-auto w-full max-w-4xl">
-            <h1 className="text-center text-[clamp(1.75rem,4vw,3rem)] font-bold uppercase leading-tight tracking-[0.12em]">
+            <h1 className="text-center text-[clamp(1.25rem,6vw,1.75rem)] font-bold uppercase leading-tight tracking-[0.06em] sm:text-[clamp(1.75rem,4vw,3rem)] sm:tracking-[0.12em]">
               {title}
             </h1>
             <p className="mt-3 border-t border-border pt-2 text-right text-[0.65rem] uppercase tracking-[0.14em] text-foreground-muted">

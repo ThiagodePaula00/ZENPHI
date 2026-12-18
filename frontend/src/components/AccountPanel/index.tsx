@@ -19,14 +19,16 @@ import {
   logout,
   useAuth,
 } from "../../lib/auth";
+import styles from "../AuthForm/auth-form.module.css";
 
 type Tab = "orders" | "account";
-
-const inputClasses =
-  "w-full rounded-sm border border-border bg-transparent px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-
-const labelClasses =
-  "block text-[0.6rem] uppercase tracking-[0.18em] text-foreground-muted";
+type AccountField =
+  | "email"
+  | "emailPassword"
+  | "currentPassword"
+  | "newPassword"
+  | "confirmPassword"
+  | "deletePassword";
 
 const primaryButtonClasses =
   "flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-foreground bg-foreground px-5 text-[0.62rem] uppercase tracking-[0.18em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40";
@@ -95,8 +97,21 @@ function AccountDetails() {
   const [deleteAccepted, setDeleteAccepted] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [invalidFields, setInvalidFields] = useState<Set<AccountField>>(
+    () => new Set(),
+  );
 
   if (!user) return null;
+
+  function clearInvalidField(field: AccountField) {
+    setInvalidFields((current) => {
+      if (!current.has(field)) return current;
+
+      const next = new Set(current);
+      next.delete(field);
+      return next;
+    });
+  }
 
   async function confirmLogout() {
     if (logoutBusy) return;
@@ -116,16 +131,19 @@ function AccountDetails() {
     event.preventDefault();
     setEmailError(null);
     setEmailMessage(null);
+    setInvalidFields(new Set());
 
     const nextEmail = email.trim();
 
     if (!nextEmail) {
       setEmailError("Informe o novo e-mail.");
+      setInvalidFields(new Set(["email"]));
       return;
     }
 
     if (!emailPassword) {
       setEmailError("Informe sua senha atual.");
+      setInvalidFields(new Set(["emailPassword"]));
       return;
     }
 
@@ -138,6 +156,7 @@ function AccountDetails() {
       setEmailMessage("E-mail atualizado.");
     } catch (caught) {
       setEmailError(errorText(caught, "Não foi possível trocar o e-mail."));
+      setInvalidFields(new Set(["email", "emailPassword"]));
     } finally {
       setEmailBusy(false);
     }
@@ -147,9 +166,11 @@ function AccountDetails() {
     event.preventDefault();
     setPasswordError(null);
     setPasswordMessage(null);
+    setInvalidFields(new Set());
 
     if (!currentPassword) {
       setPasswordError("Informe sua senha atual.");
+      setInvalidFields(new Set(["currentPassword"]));
       return;
     }
 
@@ -157,16 +178,19 @@ function AccountDetails() {
 
     if (issue) {
       setPasswordError(issue);
+      setInvalidFields(new Set(["newPassword"]));
       return;
     }
 
     if (newPassword !== confirmPassword) {
       setPasswordError("As senhas novas não são iguais.");
+      setInvalidFields(new Set(["confirmPassword"]));
       return;
     }
 
     if (newPassword === currentPassword) {
       setPasswordError("A nova senha deve ser diferente da senha atual.");
+      setInvalidFields(new Set(["newPassword"]));
       return;
     }
 
@@ -182,6 +206,7 @@ function AccountDetails() {
       );
     } catch (caught) {
       setPasswordError(errorText(caught, "Não foi possível trocar a senha."));
+      setInvalidFields(new Set(["currentPassword"]));
     } finally {
       setPasswordBusy(false);
     }
@@ -190,9 +215,11 @@ function AccountDetails() {
   async function submitDelete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setDeleteError(null);
+    setInvalidFields(new Set());
 
     if (!deletePassword) {
       setDeleteError("Informe sua senha atual.");
+      setInvalidFields(new Set(["deletePassword"]));
       return;
     }
 
@@ -208,6 +235,7 @@ function AccountDetails() {
       router.replace("/");
     } catch (caught) {
       setDeleteError(errorText(caught, "Não foi possível excluir a conta."));
+      setInvalidFields(new Set(["deletePassword"]));
       setDeleteBusy(false);
     }
   }
@@ -273,35 +301,48 @@ function AccountDetails() {
         </p>
 
         <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitEmail} noValidate>
-          <div className="flex flex-col gap-2">
-            <label className={labelClasses} htmlFor="account-email">
-              Novo e-mail
-            </label>
+          <div className={styles.field} data-invalid={invalidFields.has("email")}>
             <input
               id="account-email"
-              className={inputClasses}
+              className={styles.input}
               type="email"
               autoComplete="email"
               maxLength={254}
+              placeholder=" "
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                clearInvalidField("email");
+              }}
+              aria-invalid={invalidFields.has("email")}
               required
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label className={labelClasses} htmlFor="account-email-password">
-              Senha atual
+            <label className={styles.label} htmlFor="account-email">
+              Novo e-mail
             </label>
+          </div>
+          <div
+            className={styles.field}
+            data-invalid={invalidFields.has("emailPassword")}
+          >
             <input
               id="account-email-password"
-              className={inputClasses}
+              className={styles.input}
               type="password"
               autoComplete="current-password"
               maxLength={128}
+              placeholder=" "
               value={emailPassword}
-              onChange={(event) => setEmailPassword(event.target.value)}
+              onChange={(event) => {
+                setEmailPassword(event.target.value);
+                clearInvalidField("emailPassword");
+              }}
+              aria-invalid={invalidFields.has("emailPassword")}
               required
             />
+            <label className={styles.label} htmlFor="account-email-password">
+              Senha atual
+            </label>
           </div>
 
           {emailError ? (
@@ -338,50 +379,77 @@ function AccountDetails() {
         </p>
 
         <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitPassword} noValidate>
-          <div className="flex flex-col gap-2">
-            <label className={labelClasses} htmlFor="account-current-password">
-              Senha atual
-            </label>
+          <div
+            className={styles.field}
+            data-invalid={invalidFields.has("currentPassword")}
+          >
             <input
               id="account-current-password"
-              className={inputClasses}
+              className={styles.input}
               type="password"
               autoComplete="current-password"
               maxLength={128}
+              placeholder=" "
               value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
+              onChange={(event) => {
+                setCurrentPassword(event.target.value);
+                clearInvalidField("currentPassword");
+              }}
+              aria-invalid={invalidFields.has("currentPassword")}
               required
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label className={labelClasses} htmlFor="account-new-password">
-              Nova senha
+            <label className={styles.label} htmlFor="account-current-password">
+              Senha atual
             </label>
+          </div>
+          <div
+            className={styles.field}
+            data-invalid={invalidFields.has("newPassword")}
+          >
             <input
               id="account-new-password"
-              className={inputClasses}
+              className={styles.input}
               type="password"
               autoComplete="new-password"
               maxLength={128}
+              placeholder=" "
               value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
+              onChange={(event) => {
+                setNewPassword(event.target.value);
+                clearInvalidField("newPassword");
+              }}
+              aria-invalid={invalidFields.has("newPassword")}
               required
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label className={labelClasses} htmlFor="account-confirm-password">
-              Confirmar nova senha
+            <label className={styles.label} htmlFor="account-new-password">
+              Nova senha
             </label>
+          </div>
+          <div
+            className={styles.field}
+            data-invalid={invalidFields.has("confirmPassword")}
+          >
             <input
               id="account-confirm-password"
-              className={inputClasses}
+              className={styles.input}
               type="password"
               autoComplete="new-password"
               maxLength={128}
+              placeholder=" "
               value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
+              onChange={(event) => {
+                setConfirmPassword(event.target.value);
+                clearInvalidField("confirmPassword");
+              }}
+              aria-invalid={invalidFields.has("confirmPassword")}
               required
             />
+            <label
+              className={styles.label}
+              htmlFor="account-confirm-password"
+            >
+              Confirmar nova senha
+            </label>
           </div>
 
           {passwordError ? (
@@ -417,20 +485,28 @@ function AccountDetails() {
         </p>
 
         <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitDelete} noValidate>
-          <div className="flex flex-col gap-2">
-            <label className={labelClasses} htmlFor="account-delete-password">
-              Senha atual
-            </label>
+          <div
+            className={styles.field}
+            data-invalid={invalidFields.has("deletePassword")}
+          >
             <input
               id="account-delete-password"
-              className={inputClasses}
+              className={styles.input}
               type="password"
               autoComplete="current-password"
               maxLength={128}
+              placeholder=" "
               value={deletePassword}
-              onChange={(event) => setDeletePassword(event.target.value)}
+              onChange={(event) => {
+                setDeletePassword(event.target.value);
+                clearInvalidField("deletePassword");
+              }}
+              aria-invalid={invalidFields.has("deletePassword")}
               required
             />
+            <label className={styles.label} htmlFor="account-delete-password">
+              Senha atual
+            </label>
           </div>
 
           <label className="flex items-start gap-2 text-xs leading-relaxed text-foreground-muted">

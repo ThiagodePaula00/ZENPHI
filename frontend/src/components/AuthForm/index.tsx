@@ -12,6 +12,7 @@ import {
   safeNext,
   useAuth,
 } from "../../lib/auth";
+import styles from "./auth-form.module.css";
 
 type AuthFormProps = {
   mode: "login" | "register";
@@ -61,11 +62,7 @@ function passwordIssue(password: string): string | null {
   return null;
 }
 
-const inputClasses =
-  "w-full rounded-sm border border-border bg-transparent px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-
-const labelClasses =
-  "block text-[0.6rem] uppercase tracking-[0.18em] text-foreground-muted";
+type AuthField = "name" | "email" | "password" | "confirm";
 
 function PasswordFeedback({ password }: { password: string }) {
   const results = PASSWORD_RULES.map((rule) => ({
@@ -149,8 +146,21 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invalidFields, setInvalidFields] = useState<Set<AuthField>>(
+    () => new Set(),
+  );
 
   const isRegister = mode === "register";
+
+  function clearInvalidField(field: AuthField) {
+    setInvalidFields((current) => {
+      if (!current.has(field)) return current;
+
+      const next = new Set(current);
+      next.delete(field);
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (status === "authenticated" && user) {
@@ -161,10 +171,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setInvalidFields(new Set());
 
     if (isRegister) {
       if (name.trim().length === 0) {
         setError("Informe seu nome.");
+        setInvalidFields(new Set(["name"]));
         return;
       }
 
@@ -172,11 +184,13 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
       if (issue) {
         setError(issue);
+        setInvalidFields(new Set(["password"]));
         return;
       }
 
       if (password !== confirm) {
         setError("As senhas não são iguais.");
+        setInvalidFields(new Set(["confirm"]));
         return;
       }
     }
@@ -197,6 +211,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
           ? caught.message
           : "Não foi possível concluir a ação.",
       );
+      setInvalidFields(new Set(isRegister ? ["email"] : ["email", "password"]));
     } finally {
       setBusy(false);
     }
@@ -215,72 +230,97 @@ export default function AuthForm({ mode }: AuthFormProps) {
       noValidate
     >
       {isRegister ? (
-        <div className="flex flex-col gap-2">
-          <label className={labelClasses} htmlFor="auth-name">
-            Nome
-          </label>
+        <div className={styles.field} data-invalid={invalidFields.has("name")}>
           <input
             id="auth-name"
-            className={inputClasses}
+            className={styles.input}
             type="text"
             autoComplete="name"
             maxLength={120}
+            placeholder=" "
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              clearInvalidField("name");
+            }}
+            aria-invalid={invalidFields.has("name")}
             required
           />
+          <label className={styles.label} htmlFor="auth-name">
+            Nome
+          </label>
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <label className={labelClasses} htmlFor="auth-email">
-          E-mail
-        </label>
+      <div className={styles.field} data-invalid={invalidFields.has("email")}>
         <input
           id="auth-email"
-          className={inputClasses}
+          className={styles.input}
           type="email"
           autoComplete="email"
           maxLength={254}
+          placeholder=" "
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            clearInvalidField("email");
+          }}
+          aria-invalid={invalidFields.has("email")}
           required
         />
+        <label className={styles.label} htmlFor="auth-email">
+          E-mail
+        </label>
       </div>
 
       <div className="flex flex-col gap-2">
-        <label className={labelClasses} htmlFor="auth-password">
-          Senha
-        </label>
-        <input
-          id="auth-password"
-          className={inputClasses}
-          type="password"
-          autoComplete={isRegister ? "new-password" : "current-password"}
-          maxLength={128}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          aria-describedby={isRegister ? "auth-password-help" : undefined}
-          required
-        />
+        <div
+          className={styles.field}
+          data-invalid={invalidFields.has("password")}
+        >
+          <input
+            id="auth-password"
+            className={styles.input}
+            type="password"
+            autoComplete={isRegister ? "new-password" : "current-password"}
+            maxLength={128}
+            placeholder=" "
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              clearInvalidField("password");
+            }}
+            aria-describedby={isRegister ? "auth-password-help" : undefined}
+            aria-invalid={invalidFields.has("password")}
+            required
+          />
+          <label className={styles.label} htmlFor="auth-password">
+            Senha
+          </label>
+        </div>
         {isRegister ? <PasswordFeedback password={password} /> : null}
       </div>
 
       {isRegister ? (
-        <div className="flex flex-col gap-2">
-          <label className={labelClasses} htmlFor="auth-confirm">
-            Confirmar senha
-          </label>
+        <div className={styles.field} data-invalid={invalidFields.has("confirm")}>
           <input
             id="auth-confirm"
-            className={inputClasses}
+            className={styles.input}
             type="password"
             autoComplete="new-password"
             maxLength={128}
+            placeholder=" "
             value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
+            onChange={(event) => {
+              setConfirm(event.target.value);
+              clearInvalidField("confirm");
+            }}
+            aria-invalid={invalidFields.has("confirm")}
             required
           />
+          <label className={styles.label} htmlFor="auth-confirm">
+            Confirmar senha
+          </label>
         </div>
       ) : null}
 

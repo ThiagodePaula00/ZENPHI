@@ -127,7 +127,7 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
           </div>
         ) : null}
 
-        <div className="group relative aspect-4/5 w-full overflow-hidden rounded-md bg-foreground/5">
+        <div className="group relative aspect-4/5 w-full overflow-hidden rounded-xl bg-foreground/5">
           {image ? (
             <Image
               key={image.url}
@@ -177,6 +177,7 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
           </div>
 
           <button
+            data-no-spring
             className="absolute top-3 right-3 z-30 grid size-9 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
             type="button"
             disabled={favoriteDisabled}
@@ -215,6 +216,7 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
               {active + 1} / {list.length}
             </span>
             <button
+              data-no-spring
               className="grid size-10 cursor-pointer place-items-center rounded-full border border-border bg-background text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
               type="button"
               aria-label="Fechar tela cheia"

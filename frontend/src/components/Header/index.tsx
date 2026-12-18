@@ -225,6 +225,7 @@ export default function Header() {
       }}
     >
       <button
+        data-no-spring
         className={`hidden size-9 cursor-pointer place-items-center border-0 bg-none p-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 max-[1100px]:grid ${
           onThemedSurface
             ? "text-foreground focus-visible:outline-foreground"

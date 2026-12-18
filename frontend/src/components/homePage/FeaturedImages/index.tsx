@@ -160,6 +160,7 @@ export default function FeaturedImages() {
 
       <button
         className="absolute left-[clamp(8px,1.6vw,20px)] top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-media-foreground/35 bg-scrim/25 p-0 text-2xl leading-none text-media-foreground/85 backdrop-blur-sm transition-colors duration-150 hover:bg-scrim/40 hover:text-media-foreground max-[860px]:left-2 max-[860px]:size-8.5 max-[860px]:text-xl"
+        data-no-spring
         type="button"
         aria-label="Imagem anterior"
         onClick={() => goTo(activeIndex - 1)}
@@ -170,6 +171,7 @@ export default function FeaturedImages() {
       </button>
       <button
         className="absolute right-[clamp(8px,1.6vw,20px)] top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-media-foreground/35 bg-scrim/25 p-0 text-2xl leading-none text-media-foreground/85 backdrop-blur-sm transition-colors duration-150 hover:bg-scrim/40 hover:text-media-foreground max-[860px]:right-2 max-[860px]:size-8.5 max-[860px]:text-xl"
+        data-no-spring
         type="button"
         aria-label="Próxima imagem"
         onClick={() => goTo(activeIndex + 1)}
@@ -206,6 +208,7 @@ export default function FeaturedImages() {
       <div className="absolute bottom-[clamp(34px,4vw,46px)] left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 max-[860px]:bottom-7">
         {slides.map((slide, index) => (
           <button
+            data-no-spring
             key={slide.id}
             className={`rise-in size-2 cursor-pointer rounded-full border-0 p-0 transition-colors duration-200 hover:bg-media-foreground/70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-media-foreground ${
               index === activeIndex

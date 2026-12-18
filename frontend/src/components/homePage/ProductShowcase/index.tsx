@@ -560,6 +560,7 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
 
         <button
           ref={closeRef}
+          data-no-spring
           data-no-drag
           className="absolute top-1/2 left-1/2 z-330 grid size-11 cursor-pointer place-items-center rounded-full border border-border bg-background/80 text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
           type="button"

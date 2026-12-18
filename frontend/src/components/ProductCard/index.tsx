@@ -273,9 +273,9 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
   }
 
   return (
-    <div ref={setCardEl} className="group" data-no-reveal>
+    <div ref={setCardEl} className="group rounded-xl" data-no-reveal>
       <div
-        className="relative aspect-4/5 w-full overflow-hidden rounded-md bg-foreground/5"
+        className="relative aspect-4/5 w-full overflow-hidden rounded-xl bg-foreground/5"
         onPointerEnter={() => {
           if (multiple) setActive(1);
         }}
@@ -308,6 +308,7 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
         />
 
         <button
+          data-no-spring
           className="absolute top-1.5 right-1.5 z-20 grid size-9 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
           type="button"
           disabled={!selected || busy}
@@ -331,6 +332,7 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
         {multiple ? (
           <>
             <button
+              data-no-spring
               className="absolute top-1/2 left-2 z-20 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-200 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground group-hover:opacity-100"
               type="button"
               aria-label="Imagem anterior"
@@ -340,6 +342,7 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
             </button>
 
             <button
+              data-no-spring
               className="absolute top-1/2 right-2 z-20 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-border bg-background/90 text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-200 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground group-hover:opacity-100"
               type="button"
               aria-label="Próxima imagem"
@@ -351,6 +354,7 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
             <div className="absolute bottom-0 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-t-full bg-background/80 px-2 pt-1 pb-0.5 backdrop-blur-sm transition-opacity duration-200 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
               {images.map((image, index) => (
                 <button
+                  data-no-spring
                   key={image.url}
                   className="grid size-3 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                   type="button"
@@ -445,7 +449,7 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
           }}
         >
           <div
-            className="w-full max-w-xs rounded-md border border-border bg-background p-5 text-left normal-case tracking-normal text-foreground shadow-[0_18px_40px_rgba(0,0,0,0.25)]"
+            className="w-full max-w-xs rounded-xl border border-border bg-background p-5 text-left normal-case tracking-normal text-foreground shadow-[0_18px_40px_rgba(0,0,0,0.25)]"
             role="dialog"
             aria-modal="true"
             aria-labelledby={`fav-picker-title-${product.id}`}

@@ -126,6 +126,7 @@ export default function HorizontalImageCarousel() {
       </div>
 
       <button
+        data-no-spring
         type="button"
         aria-label="Banner anterior"
         onClick={goToPrevious}
@@ -136,6 +137,7 @@ export default function HorizontalImageCarousel() {
         </span>
       </button>
       <button
+        data-no-spring
         type="button"
         aria-label="Próximo banner"
         onClick={goToNext}

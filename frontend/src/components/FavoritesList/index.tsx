@@ -165,7 +165,7 @@ export default function FavoritesList() {
             className="grid grid-cols-[72px_1fr] gap-4 py-5 sm:grid-cols-[88px_1fr_auto] sm:items-center"
           >
             <Link
-              className="relative block aspect-4/5 overflow-hidden rounded-md bg-foreground/5"
+              className="relative block aspect-4/5 overflow-hidden rounded-xl bg-foreground/5"
               href={`/produto/${item.productSlug}`}
             >
               {item.imageUrl ? (

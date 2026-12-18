@@ -154,10 +154,11 @@ export default function HeaderSearch({
     <>
       {!isOpen || holdIcon ? (
         <button
+          data-no-spring
           ref={triggerRef}
           type="button"
           className={`${triggerClassName} cursor-pointer ${
-            holdIcon ? "pointer-events-none relative z-[61]" : ""
+            holdIcon ? "pointer-events-none relative z-61" : ""
           }`}
           style={
             holdIcon
@@ -188,7 +189,7 @@ export default function HeaderSearch({
         role="search"
         aria-label="Pesquisar produtos"
         aria-hidden={!isOpen}
-        className={`${styles.panel} absolute z-[60] flex h-10 items-center rounded-full border px-3 shadow-[0_12px_28px_rgba(0,0,0,0.12)] max-[1100px]:inset-x-[clamp(16px,4vw,48px)] max-[1100px]:top-full max-[1100px]:h-11 max-[1100px]:px-4 max-[1100px]:py-1 min-[1101px]:left-[calc(50%+clamp(12px,3vw,48px))] min-[1101px]:right-[clamp(180px,13vw,260px)] min-[1101px]:top-[calc(clamp(10px,1.6vw,22px)+14px)] ${
+        className={`${styles.panel} absolute z-60 flex h-10 items-center rounded-full border px-3 shadow-[0_12px_28px_rgba(0,0,0,0.12)] max-[1100px]:inset-x-[clamp(16px,4vw,48px)] max-[1100px]:top-full max-[1100px]:h-11 max-[1100px]:px-4 max-[1100px]:py-1 min-[1101px]:left-[calc(50%+clamp(12px,3vw,48px))] min-[1101px]:right-[clamp(180px,13vw,260px)] min-[1101px]:top-[calc(clamp(10px,1.6vw,22px)+14px)] ${
           overFeaturedImages
             ? "border-media-contrast/15 bg-media-foreground/95 text-media-contrast"
             : "border-border bg-background/95 text-foreground"
@@ -207,6 +208,7 @@ export default function HeaderSearch({
         }}
       >
         <button
+          data-no-spring
           ref={panelIconRef}
           type="button"
           className="grid size-7 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 text-current"
@@ -233,6 +235,7 @@ export default function HeaderSearch({
         />
         {query ? (
           <button
+            data-no-spring
             type="button"
             className="grid size-7 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 text-current opacity-70 transition-opacity duration-150 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
             aria-label="Apagar texto da pesquisa"

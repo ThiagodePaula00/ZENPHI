@@ -186,6 +186,7 @@ export default function CartStatus() {
               <div className="mt-2 flex items-center gap-3">
                 <div className="flex items-center border border-border">
                   <button
+                    data-no-spring
                     className="grid size-9 cursor-pointer place-items-center text-base disabled:cursor-not-allowed disabled:opacity-30"
                     type="button"
                     aria-label={`Diminuir quantidade de ${item.productName}`}
@@ -201,6 +202,7 @@ export default function CartStatus() {
                     {item.quantity}
                   </span>
                   <button
+                    data-no-spring
                     className="grid size-9 cursor-pointer place-items-center text-base disabled:cursor-not-allowed disabled:opacity-30"
                     type="button"
                     aria-label={`Aumentar quantidade de ${item.productName}`}
