@@ -11,40 +11,45 @@ import {
 
 const AUTOPLAY_MS = 6000;
 
-const slides = [
-  {
-    id: "slide-1",
-    src: "/images/hero/hero-1.avif",
-    alt: "",
-    title: "Título 1",
-  },
-  {
-    id: "slide-2",
-    src: "/images/hero/hero-2.avif",
-    alt: "",
-    title: "Título 2",
-  },
-  {
-    id: "slide-3",
-    src: "/images/hero/hero-3.webp",
-    alt: "",
-    title: "Título 3",
-  },
-  {
-    id: "slide-4",
-    src: "/images/hero/hero-4.webp",
-    alt: "",
-    title: "Título 4",
-  },
-  {
-    id: "slide-5",
-    src: "/images/hero/hero-5.avif",
-    alt: "",
-    title: "Título 5",
-  },
+type HeroSlide = {
+  id: string;
+  src: string | null;
+  alt: string;
+  title: string;
+};
+
+// Fallback slides carry no template images: configured images live in the
+// upload store, and a fresh install shows a neutral gradient instead.
+const defaultSlides: HeroSlide[] = [
+  { id: "slide-1", src: null, alt: "", title: "Título 1" },
+  { id: "slide-2", src: null, alt: "", title: "Título 2" },
+  { id: "slide-3", src: null, alt: "", title: "Título 3" },
+  { id: "slide-4", src: null, alt: "", title: "Título 4" },
+  { id: "slide-5", src: null, alt: "", title: "Título 5" },
 ];
 
-export default function FeaturedImages() {
+export type HeroSlideInput = {
+  id: string;
+  imageUrl: string;
+  title: string;
+  alt: string;
+};
+
+export default function FeaturedImages({
+  slides: configured,
+}: {
+  slides?: HeroSlideInput[];
+}) {
+  const slides =
+    configured && configured.length > 0
+      ? configured.map((slide) => ({
+          id: slide.id,
+          src: slide.imageUrl,
+          alt: slide.alt,
+          title: slide.title,
+        }))
+      : defaultSlides;
+  const slideCount = slides.length;
   const sectionRef = useRef<HTMLElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [previousIndex, setPreviousIndex] = useState<number | null>(null);
@@ -53,16 +58,19 @@ export default function FeaturedImages() {
   const nextIndex = (activeIndex + 1) % slides.length;
   const visibleIndices = new Set([activeIndex, previousIndex, nextIndex]);
 
-  const goTo = useCallback((index: number) => {
-    const next = (index + slides.length) % slides.length;
-    const previous = activeIndexRef.current;
+  const goTo = useCallback(
+    (index: number) => {
+      const next = (index + slideCount) % slideCount;
+      const previous = activeIndexRef.current;
 
-    if (next === previous) return;
+      if (next === previous) return;
 
-    activeIndexRef.current = next;
-    setPreviousIndex(previous);
-    setActiveIndex(next);
-  }, []);
+      activeIndexRef.current = next;
+      setPreviousIndex(previous);
+      setActiveIndex(next);
+    },
+    [slideCount],
+  );
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -127,24 +135,34 @@ export default function FeaturedImages() {
       <div className="absolute inset-0">
         {slides.map((slide, index) =>
           visibleIndices.has(index) ? (
-            <Image
-              key={slide.id}
-              className={`object-cover object-center transition-opacity duration-700 ${
-                index === activeIndex ? "opacity-100" : "opacity-0"
-              }`}
-              src={slide.src}
-              alt={slide.alt}
-              fill
-              preload={index === 0 && activeIndex === 0}
-              loading={
-                index === 0 && activeIndex === 0
-                  ? undefined
-                  : index === activeIndex || index === nextIndex
-                    ? "eager"
-                    : "lazy"
-              }
-              sizes="100vw"
-            />
+            slide.src ? (
+              <Image
+                key={slide.id}
+                className={`object-cover object-center transition-opacity duration-700 ${
+                  index === activeIndex ? "opacity-100" : "opacity-0"
+                }`}
+                src={slide.src}
+                alt={slide.alt}
+                fill
+                preload={index === 0 && activeIndex === 0}
+                loading={
+                  index === 0 && activeIndex === 0
+                    ? undefined
+                    : index === activeIndex || index === nextIndex
+                      ? "eager"
+                      : "lazy"
+                }
+                sizes="100vw"
+              />
+            ) : (
+              <div
+                key={slide.id}
+                aria-hidden="true"
+                className={`absolute inset-0 bg-linear-to-br from-foreground via-foreground/85 to-foreground/60 transition-opacity duration-700 ${
+                  index === activeIndex ? "opacity-100" : "opacity-0"
+                }`}
+              />
+            )
           ) : null,
         )}
       </div>

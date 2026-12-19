@@ -4,7 +4,10 @@ import Link from "next/link";
 import type { ProductListItem } from "../../../lib/api";
 
 type FollowerFavoritesSectionProps = {
-  products: ProductListItem[];
+  products: Pick<
+    ProductListItem,
+    "id" | "slug" | "name" | "imageUrl" | "imageAlt"
+  >[];
 };
 
 export default function FollowerFavoritesSection({
@@ -29,7 +32,7 @@ export default function FollowerFavoritesSection({
               aria-label={`Ver ${product.name}`}
               className="group block no-underline"
             >
-              <div className="relative aspect-square overflow-hidden bg-foreground/5">
+              <div className="relative aspect-square overflow-hidden rounded-xl bg-foreground/5">
                 {product.imageUrl ? (
                   <Image
                     src={product.imageUrl}

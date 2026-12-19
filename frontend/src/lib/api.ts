@@ -1,5 +1,3 @@
-import { cacheLife } from "next/cache";
-
 export type ProductCategory =
   | "camisetas"
   | "calcas"
@@ -52,6 +50,53 @@ export type ProductsResponse = {
   limit: number;
 };
 
+export type HomeHeroSlide = {
+  id: string;
+  imageUrl: string;
+  title: string;
+  alt: string;
+};
+
+export type HomeBanner = {
+  id: string;
+  desktopUrl: string;
+  mobileUrl: string | null;
+  alt: string;
+};
+
+export type HomeShowcaseItem = {
+  id: string;
+  productId: string;
+  slug: string;
+  name: string;
+  imageUrl: string;
+  linkUrl: string;
+  hasStock: boolean;
+  variantId: string | null;
+};
+
+export type HomeFavoriteItem = {
+  id: string;
+  productId: string;
+  slug: string;
+  name: string;
+  imageUrl: string | null;
+  imageAlt: string;
+};
+
+export type HomeContent = {
+  hero: { slides: HomeHeroSlide[] };
+  banners: HomeBanner[];
+  showcase: HomeShowcaseItem[];
+  favorites: HomeFavoriteItem[];
+  usingDefault: {
+    hero: boolean;
+    banners: boolean;
+    showcase: boolean;
+    favorites: boolean;
+  };
+};
+
 export type CatalogParams = {
   categoria?: ProductCategory;
   tamanho?: ProductSize;
@@ -96,30 +141,92 @@ export function toQueryString(params: CatalogParams): string {
   return query ? `?${query}` : "";
 }
 
+export function publicUploadUrl(url: string): string {
+  return url.startsWith("/uploads/") ? `/api/uploads/${url.slice(9)}` : url;
+}
+
+function withPublicImages(product: ProductDetail): ProductDetail;
+function withPublicImages(product: ProductListItem): ProductListItem;
+function withPublicImages(product: ProductListItem | ProductDetail) {
+  return {
+    ...product,
+    imageUrl: product.imageUrl ? publicUploadUrl(product.imageUrl) : null,
+    images: product.images.map((image) => ({
+      ...image,
+      url: publicUploadUrl(image.url),
+    })),
+  };
+}
+
 export async function getProducts(
   params: CatalogParams = {},
 ): Promise<ProductsResponse> {
-  "use cache";
-  cacheLife("minutes");
-
   const data = await request<ProductsResponse>(
     `/products${toQueryString(params)}`,
   );
 
-  return data ?? { items: [], total: 0, page: 1, limit: params.limit ?? 24 };
+  if (!data) return { items: [], total: 0, page: 1, limit: params.limit ?? 24 };
+
+  return { ...data, items: data.items.map(withPublicImages) };
 }
 
 export async function getProduct(slug: string): Promise<ProductDetail | null> {
-  "use cache";
-  cacheLife("minutes");
+  const product = await request<ProductDetail>(
+    `/products/${encodeURIComponent(slug)}`,
+  );
 
-  return request<ProductDetail>(`/products/${encodeURIComponent(slug)}`);
+  return product ? withPublicImages(product) : null;
+}
+
+function withPublicHomeImages(home: HomeContent): HomeContent {
+  return {
+    ...home,
+    hero: {
+      slides: home.hero.slides.map((slide) => ({
+        ...slide,
+        imageUrl: publicUploadUrl(slide.imageUrl),
+      })),
+    },
+    banners: home.banners.map((banner) => ({
+      ...banner,
+      desktopUrl: publicUploadUrl(banner.desktopUrl),
+      mobileUrl: banner.mobileUrl
+        ? publicUploadUrl(banner.mobileUrl)
+        : null,
+    })),
+    showcase: home.showcase.map((item) => ({
+      ...item,
+      imageUrl: publicUploadUrl(item.imageUrl),
+    })),
+    favorites: home.favorites.map((item) => ({
+      ...item,
+      imageUrl: item.imageUrl ? publicUploadUrl(item.imageUrl) : null,
+    })),
+  };
+}
+
+export async function getHomeContent(): Promise<HomeContent> {
+  const data = await request<HomeContent>("/home");
+
+  if (!data) {
+    return {
+      hero: { slides: [] },
+      banners: [],
+      showcase: [],
+      favorites: [],
+      usingDefault: {
+        hero: true,
+        banners: true,
+        showcase: true,
+        favorites: true,
+      },
+    };
+  }
+
+  return withPublicHomeImages(data);
 }
 
 export async function getCategories(): Promise<CategorySummary[]> {
-  "use cache";
-  cacheLife("minutes");
-
   const data = await request<CategorySummary[]>("/categories");
 
   return data ?? [];

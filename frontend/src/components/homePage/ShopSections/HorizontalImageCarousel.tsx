@@ -5,22 +5,42 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const AUTOPLAY_INTERVAL_MS = 5000;
 
-const banners = [
-  {
-    desktop: "/images/ImageSections/horizontalSection1.jpg",
-    mobile: "/images/ImageSections/horizontalSectionMobile1.jpg",
-  },
-  {
-    desktop: "/images/ImageSections/horizontalSection2.jpg",
-    mobile: "/images/ImageSections/horizontalSectionMobile2.jpg",
-  },
-  {
-    desktop: "/images/ImageSections/horizontalSection3.jpg",
-    mobile: "/images/ImageSections/horizontalSectionMobile3.jpg",
-  },
+type Banner = {
+  id: string;
+  desktop: string | null;
+  mobile: string | null;
+  alt: string;
+};
+
+// Fallback banners carry no template images: images come from the upload store.
+const defaultBanners: Banner[] = [
+  { id: "banner-1", desktop: null, mobile: null, alt: "Banner promocional 1" },
+  { id: "banner-2", desktop: null, mobile: null, alt: "Banner promocional 2" },
+  { id: "banner-3", desktop: null, mobile: null, alt: "Banner promocional 3" },
 ];
 
-export default function HorizontalImageCarousel() {
+export type BannerInput = {
+  id: string;
+  desktopUrl: string;
+  mobileUrl: string | null;
+  alt: string;
+};
+
+export default function HorizontalImageCarousel({
+  banners: configured,
+}: {
+  banners?: BannerInput[];
+}) {
+  const banners: Banner[] =
+    configured && configured.length > 0
+      ? configured.map((banner) => ({
+          id: banner.id,
+          desktop: banner.desktopUrl,
+          mobile: banner.mobileUrl,
+          alt: banner.alt || `Banner promocional`,
+        }))
+      : defaultBanners;
+  const bannerCount = banners.length;
   const [activeIndex, setActiveIndex] = useState(0);
   const [transition, setTransition] = useState<{
     targetIndex: number;
@@ -45,14 +65,14 @@ export default function HorizontalImageCarousel() {
   }, []);
 
   const goToNext = useCallback(() => {
-    const targetIndex = (activeIndex + 1) % banners.length;
+    const targetIndex = (activeIndex + 1) % bannerCount;
     moveTo(targetIndex, targetIndex === 0 ? 1 : -1);
-  }, [activeIndex, moveTo]);
+  }, [activeIndex, bannerCount, moveTo]);
 
   const goToPrevious = useCallback(() => {
-    const targetIndex = (activeIndex - 1 + banners.length) % banners.length;
-    moveTo(targetIndex, targetIndex === banners.length - 1 ? -1 : 1);
-  }, [activeIndex, moveTo]);
+    const targetIndex = (activeIndex - 1 + bannerCount) % bannerCount;
+    moveTo(targetIndex, targetIndex === bannerCount - 1 ? -1 : 1);
+  }, [activeIndex, bannerCount, moveTo]);
 
   useEffect(() => {
     const intervalId = window.setInterval(goToNext, AUTOPLAY_INTERVAL_MS);
@@ -93,7 +113,7 @@ export default function HorizontalImageCarousel() {
 
           return (
             <div
-              key={banner.desktop}
+              key={banner.id}
               className={`absolute inset-0 ${
                 shouldTransition
                   ? "transition-transform duration-700 ease-in-out motion-reduce:duration-[0.01ms]"
@@ -109,17 +129,27 @@ export default function HorizontalImageCarousel() {
                 }
               }}
             >
-              <picture>
-                <source media="(max-width: 767px)" srcSet={banner.mobile} />
-                <Image
-                  src={banner.desktop}
-                  alt={`Banner promocional ${index + 1}`}
-                  fill
-                  loading="eager"
-                  sizes="100vw"
-                  className="object-cover"
-                />
-              </picture>
+              {banner.desktop ? (
+                <picture>
+                  {banner.mobile ? (
+                    <source media="(max-width: 767px)" srcSet={banner.mobile} />
+                  ) : null}
+                  <Image
+                    src={banner.desktop}
+                    alt={banner.alt || `Banner promocional ${index + 1}`}
+                    fill
+                    loading="eager"
+                    sizes="100vw"
+                    className="object-cover"
+                  />
+                </picture>
+              ) : (
+                <div className="grid h-full place-items-center bg-linear-to-r from-foreground via-foreground/85 to-foreground/60 text-media-foreground">
+                  <span className="text-[0.68rem] uppercase tracking-[0.18em]">
+                    {banner.alt || `Banner promocional ${index + 1}`}
+                  </span>
+                </div>
+              )}
             </div>
           );
         })}

@@ -8,21 +8,15 @@ import ProductShowcase, {
 } from "../components/homePage/ProductShowcase";
 import ShopSections from "../components/homePage/ShopSections";
 import Support from "../components/Support";
-import { getProducts, type ProductCategory } from "../lib/api";
+import {
+  getHomeContent,
+  getProducts,
+  type HomeShowcaseItem,
+} from "../lib/api";
 
 const SHOWCASE_COUNT = 5;
 
-// Transparent product cutouts for the featured carousel. Some products
-// currently share the same image.
-const SHOWCASE_IMAGES: Record<ProductCategory, string[]> = {
-  camisetas: ["showcase-02.png", "showcase-01.png", "showcase-06.png"],
-  casacos: ["showcase-03.png"],
-  calcas: ["showcase-04.png"],
-  shorts: ["showcase-04.png"],
-  acessorios: ["showcase-05.png"],
-};
-
-async function getShowcaseProducts(): Promise<ShowcaseProduct[]> {
+async function getShowcaseFallback(): Promise<ShowcaseProduct[]> {
   const featured = await getProducts({ destaque: true, limit: SHOWCASE_COUNT });
   const items = [...featured.items];
 
@@ -37,42 +31,54 @@ async function getShowcaseProducts(): Promise<ShowcaseProduct[]> {
     }
   }
 
-  // Reuse the least-used image first to avoid repeating photos in the showcase.
-  const used = new Map<string, number>();
+  // Fallback uses the product's own uploaded image (or none); template
+  // cutouts are not stored in the repository.
+  return items.slice(0, SHOWCASE_COUNT).map((product) => ({
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    image: product.imageUrl,
+    href: `/produto/${product.slug}`,
+    hasStock: product.hasStock,
+    variantId:
+      product.variants.find((variant) => variant.stockQuantity > 0)?.id ??
+      null,
+  }));
+}
 
-  return items.slice(0, SHOWCASE_COUNT).map((product) => {
-    const photos = SHOWCASE_IMAGES[product.category];
-    const photo = photos.reduce((best, candidate) =>
-      (used.get(candidate) ?? 0) < (used.get(best) ?? 0) ? candidate : best,
-    );
-
-    used.set(photo, (used.get(photo) ?? 0) + 1);
-
-    return {
-      id: product.id,
-      slug: product.slug,
-      name: product.name,
-      image: `/images/productImages/${photo}`,
-      hasStock: product.hasStock,
-      variantId:
-        product.variants.find((variant) => variant.stockQuantity > 0)?.id ??
-        null,
-    };
-  });
+function configuredShowcase(items: HomeShowcaseItem[]): ShowcaseProduct[] {
+  return items.map((item) => ({
+    id: item.productId,
+    slug: item.slug,
+    name: item.name,
+    image: item.imageUrl,
+    href: item.linkUrl,
+    hasStock: item.hasStock,
+    variantId: item.variantId,
+  }));
 }
 
 export default async function Home() {
-  const products = await getShowcaseProducts();
+  const home = await getHomeContent();
+  const products =
+    home.showcase.length > 0
+      ? configuredShowcase(home.showcase)
+      : await getShowcaseFallback();
 
   return (
     <>
       <Header />
       <main id="inicio">
-        <FeaturedImages />
+        <FeaturedImages
+          slides={home.hero.slides.length > 0 ? home.hero.slides : undefined}
+        />
         {products.length > 0 ? <ProductShowcase products={products} /> : null}
 
         <Container>
-          <ShopSections />
+          <ShopSections
+            banners={home.banners.length > 0 ? home.banners : undefined}
+            favorites={home.favorites.length > 0 ? home.favorites : undefined}
+          />
           <About />
           <Support />
         </Container>

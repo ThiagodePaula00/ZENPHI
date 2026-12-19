@@ -8,12 +8,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, apiFetch, useAuth } from "../../../lib/auth";
 import { flyToBag, setBagCount } from "../../../lib/bag";
+import { notifyError } from "../../../lib/toast";
 
 export type ShowcaseProduct = {
   id: string;
   slug: string;
   name: string;
   image: string | null;
+  href: string;
   hasStock: boolean;
   variantId: string | null;
 };
@@ -71,7 +73,6 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
   const [open, setOpen] = useState<number | null>(null);
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
 
   const openRef = useRef<number | null>(null);
   const anim = useRef<Anim>({
@@ -109,7 +110,6 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
     setOpen(index);
     setHovered(null);
     setAdded(false);
-    setMessage(null);
     const a = anim.current;
     a.dFrom = a.d;
     a.dTo = 1;
@@ -139,7 +139,6 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
     if (!openProduct.hasStock || !openProduct.variantId) return;
 
     setBusy(true);
-    setMessage(null);
 
     try {
       const cart = await apiFetch<{ itemCount: number }>("/cart/items", {
@@ -155,7 +154,7 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
 
       flyToBag(itemRefs.current[openProductIndex] ?? null, openProduct.image);
     } catch (caught) {
-      setMessage(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível adicionar ao carrinho.",
@@ -583,14 +582,27 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
           <h2 className="mt-3 text-[clamp(1.45rem,2.4vw,2.1rem)] leading-[1.15] tracking-[-0.01em]">
             {openProduct.name}
           </h2>
-          <Link
-            data-press-feedback
-            className="mt-6 inline-flex min-h-11 items-center gap-2 border-b border-foreground pb-1 text-[0.64rem] uppercase tracking-[0.2em] text-foreground no-underline transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-            href={`/produto/${openProduct.slug}`}
-          >
-            Ir ao Produto
-            <IconArrowUpRight className="size-4" stroke={1.5} aria-hidden="true" />
-          </Link>
+          {openProduct.href.startsWith("https://") ? (
+            <a
+              data-press-feedback
+              className="mt-6 inline-flex min-h-11 items-center gap-2 border-b border-foreground pb-1 text-[0.64rem] uppercase tracking-[0.2em] text-foreground no-underline transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+              href={openProduct.href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Ir ao Produto
+              <IconArrowUpRight className="size-4" stroke={1.5} aria-hidden="true" />
+            </a>
+          ) : (
+            <Link
+              data-press-feedback
+              className="mt-6 inline-flex min-h-11 items-center gap-2 border-b border-foreground pb-1 text-[0.64rem] uppercase tracking-[0.2em] text-foreground no-underline transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+              href={openProduct.href}
+            >
+              Ir ao Produto
+              <IconArrowUpRight className="size-4" stroke={1.5} aria-hidden="true" />
+            </Link>
+          )}
           <button
             data-no-drag
             className="mt-5 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
@@ -606,15 +618,6 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
                   ? "Adicionado ✓"
                   : "Adicionar ao carrinho"}
           </button>
-          {message ? (
-            <p
-              className="mt-3 text-center text-xs text-foreground-muted"
-              role="status"
-              aria-live="polite"
-            >
-              {message}
-            </p>
-          ) : null}
         </div>
       </div>
 

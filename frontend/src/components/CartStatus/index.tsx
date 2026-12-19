@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import type { ProductSize } from "../../lib/api";
+import { publicUploadUrl, type ProductSize } from "../../lib/api";
 import { ApiError, apiFetch, useAuth } from "../../lib/auth";
 import { setBagCount } from "../../lib/bag";
 import { formatPrice, variantLabel } from "../../lib/catalog";
@@ -156,7 +156,7 @@ export default function CartStatus() {
               {item.imageUrl ? (
                 <Image
                   className="object-contain"
-                  src={item.imageUrl}
+                  src={publicUploadUrl(item.imageUrl)}
                   alt={item.productName}
                   fill
                   sizes="96px"
