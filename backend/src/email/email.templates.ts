@@ -1,0 +1,343 @@
+export type EmailTemplate = {
+  subject: string;
+  html: string;
+  text: string;
+};
+
+/** Escapes dynamic values before they touch HTML. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function paragraph(content: string): string {
+  return `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#1a1a1a;">${content}</p>`;
+}
+
+function button(label: string, url: string): string {
+  return `<p style="margin:24px 0;"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#111;color:#fff;text-decoration:none;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;">${escapeHtml(label)}</a></p>`;
+}
+
+function layout(paragraphs: string[], footerNote?: string): string {
+  return `<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ZENφ</title>
+  </head>
+  <body style="margin:0;padding:24px;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e0;border-radius:12px;padding:32px;">
+      <p style="margin:0 0 24px;font-size:13px;letter-spacing:0.22em;color:#111;">ZENφ</p>
+      ${paragraphs.join('\n')}
+      <hr style="border:0;border-top:1px solid #e4e4e0;margin:24px 0;" />
+      <p style="margin:0;font-size:12px;line-height:1.6;color:#777;">${escapeHtml(
+        footerNote ?? 'Se você não reconhece esta ação, ignore este e-mail ou fale com nosso suporte.',
+      )}</p>
+    </div>
+  </body>
+</html>`;
+}
+
+function plain(lines: string[]): string {
+  return ['ZENφ', '', ...lines].join('\n');
+}
+
+export function verifyEmailTemplate(name: string, link: string): EmailTemplate {
+  const safeName = escapeHtml(name);
+  const subject = 'Confirme seu e-mail no ZENφ';
+
+  return {
+    subject,
+    html: layout([
+      paragraph(`Olá, ${safeName}.`),
+      paragraph(
+        'Confirme seu endereço de e-mail para concluir a configuração da sua conta. O link vale por 24 horas.',
+      ),
+      button('Confirmar e-mail', link),
+      paragraph(
+        'Se o botão não funcionar, copie e cole o endereço abaixo no navegador:<br /><span style="word-break:break-all;color:#555;">' +
+          escapeHtml(link) +
+          '</span>',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Confirme seu endereço de e-mail para concluir a configuração da sua conta.',
+      'O link vale por 24 horas:',
+      link,
+      '',
+      'Se você não criou esta conta, ignore este e-mail.',
+    ]),
+  };
+}
+
+export function welcomeTemplate(name: string): EmailTemplate {
+  return {
+    subject: 'Boas-vindas ao ZENφ',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'Sua conta no ZENφ está pronta. Aproveite para salvar seus favoritos e acompanhar as novidades da loja.',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Sua conta no ZENφ está pronta.',
+      'Aproveite para salvar seus favoritos e acompanhar as novidades da loja.',
+    ]),
+  };
+}
+
+export function emailChangeConfirmTemplate(
+  name: string,
+  link: string,
+): EmailTemplate {
+  return {
+    subject: 'Confirme seu novo e-mail no ZENφ',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'Foi pedida a troca do e-mail da sua conta no ZENφ para este endereço. Confirme para aplicar a mudança. O link vale por 1 hora.',
+      ),
+      button('Confirmar novo e-mail', link),
+      paragraph(
+        'Ao confirmar, todas as sessões abertas serão encerradas e você precisará entrar de novo.',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Foi pedida a troca do e-mail da sua conta no ZENφ para este endereço.',
+      'Confirme para aplicar a mudança. O link vale por 1 hora:',
+      link,
+      '',
+      'Ao confirmar, todas as sessões abertas serão encerradas.',
+      'Se não foi você, ignore este e-mail e troque sua senha.',
+    ]),
+  };
+}
+
+export function emailChangeNotifyTemplate(
+  name: string,
+  newEmail: string,
+  accountLink: string,
+): EmailTemplate {
+  const safeNewEmail = escapeHtml(newEmail);
+  const subject = 'Solicitação de troca de e-mail na sua conta ZENφ';
+
+  return {
+    subject,
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        `Foi solicitada a troca do e-mail da sua conta ZENφ para <strong>${safeNewEmail}</strong>. Se não foi você, troque sua senha agora.`,
+      ),
+      paragraph(
+        `Se você fez o pedido, confirme pelo link enviado para o novo endereço. <a href="${escapeHtml(accountLink)}" style="color:#111;">Acessar minha conta</a>`,
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      `Foi solicitada a troca do e-mail da sua conta ZENφ para ${newEmail}.`,
+      'Se não foi você, troque sua senha agora.',
+      `Acesse sua conta: ${accountLink}`,
+      '',
+      'Se você fez o pedido, confirme pelo link enviado para o novo endereço.',
+    ]),
+  };
+}
+
+export function emailChangedTemplate(
+  name: string,
+  newEmail: string,
+): EmailTemplate {
+  return {
+    subject: 'Seu e-mail foi alterado',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        `O e-mail da sua conta ZENφ agora é <strong>${escapeHtml(newEmail)}</strong>. Todas as sessões anteriores foram encerradas.`,
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      `O e-mail da sua conta ZENφ agora é ${newEmail}.`,
+      'Todas as sessões anteriores foram encerradas.',
+    ]),
+  };
+}
+
+export function passwordResetTemplate(
+  name: string,
+  link: string,
+): EmailTemplate {
+  return {
+    subject: 'Redefinir sua senha no ZENφ',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'Recebemos um pedido para redefinir sua senha. O link vale por 1 hora. Se não foi você, ignore este e-mail.',
+      ),
+      button('Redefinir senha', link),
+      paragraph(
+        'Se o botão não funcionar, copie e cole o endereço abaixo no navegador:<br /><span style="word-break:break-all;color:#555;">' +
+          escapeHtml(link) +
+          '</span>',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Recebemos um pedido para redefinir sua senha.',
+      'O link vale por 1 hora:',
+      link,
+      '',
+      'Se não foi você, ignore este e-mail.',
+    ]),
+  };
+}
+
+export function passwordChangedTemplate(name: string): EmailTemplate {
+  return {
+    subject: 'Sua senha foi alterada',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'Sua senha no ZENφ foi alterada e as sessões abertas foram encerradas. Se não foi você, redefina sua senha agora.',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Sua senha no ZENφ foi alterada e as sessões abertas foram encerradas.',
+      'Se não foi você, redefina sua senha agora.',
+    ]),
+  };
+}
+
+export function accountDeleteConfirmTemplate(
+  name: string,
+  link: string,
+): EmailTemplate {
+  return {
+    subject: 'Confirme a exclusão da sua conta ZENφ',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'Recebemos um pedido para excluir sua conta ZENφ. Se você confirmar, a conta entra em um prazo de 7 dias antes da exclusão definitiva e você pode cancelar até lá. Este link vale por 1 hora.',
+      ),
+      button('Confirmar exclusão', link),
+      paragraph(
+        'Se você não pediu a exclusão, ignore este e-mail. Sua conta continua ativa.',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Recebemos um pedido para excluir sua conta ZENφ.',
+      'Se você confirmar, a conta entra em um prazo de 7 dias antes da exclusão definitiva e você pode cancelar até lá.',
+      'Este link vale por 1 hora:',
+      link,
+      '',
+      'Se você não pediu a exclusão, ignore este e-mail. Sua conta continua ativa.',
+    ]),
+  };
+}
+
+export function accountDeletionScheduledTemplate(
+  name: string,
+  scheduledForLabel: string,
+  cancelLink: string,
+): EmailTemplate {
+  return {
+    subject: 'Sua conta será excluída em 7 dias',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        `A exclusão da sua conta ZENφ foi confirmada. Ela será excluída em <strong>${escapeHtml(
+          scheduledForLabel,
+        )}</strong>, salvo se você cancelar antes.`,
+      ),
+      paragraph(
+        'Enquanto isso, sua conta continua acessível. Para cancelar a exclusão, use o botão abaixo:',
+      ),
+      button('Cancelar exclusão', cancelLink),
+      paragraph(
+        'Se o botão não funcionar, copie e cole o endereço abaixo no navegador:<br /><span style="word-break:break-all;color:#555;">' +
+          escapeHtml(cancelLink) +
+          '</span>',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      `A exclusão da sua conta ZENφ foi confirmada para ${scheduledForLabel}.`,
+      'Enquanto isso, sua conta continua acessível.',
+      'Para cancelar a exclusão, acesse:',
+      cancelLink,
+    ]),
+  };
+}
+
+export function accountDeletionCanceledTemplate(name: string): EmailTemplate {
+  return {
+    subject: 'Exclusão da conta cancelada',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'A exclusão da sua conta ZENφ foi cancelada. Sua conta continua ativa e nenhum dado foi apagado.',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'A exclusão da sua conta ZENφ foi cancelada.',
+      'Sua conta continua ativa e nenhum dado foi apagado.',
+    ]),
+  };
+}
+
+export function accountDeletedTemplate(name: string): EmailTemplate {
+  return {
+    subject: 'Sua conta ZENφ foi excluída',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'Sua conta ZENφ e os dados ligados a ela foram excluídos. Mantemos apenas um registro mínimo de auditoria, sem dados pessoais.',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Sua conta ZENφ e os dados ligados a ela foram excluídos.',
+      'Mantemos apenas um registro mínimo de auditoria, sem dados pessoais.',
+    ]),
+  };
+}
+
+export function accountDeletionBlockedTemplate(name: string): EmailTemplate {
+  return {
+    subject: 'Exclusão da conta não foi concluída',
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        'Sua conta ZENφ tem pedidos em aberto, por isso a exclusão agendada foi cancelada. Resolva os pedidos e solicite a exclusão de novo.',
+      ),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      'Sua conta ZENφ tem pedidos em aberto, por isso a exclusão agendada foi cancelada.',
+      'Resolva os pedidos e solicite a exclusão de novo.',
+    ]),
+  };
+}

@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CartModule } from './cart/cart.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { databaseOptions } from './config/typeorm.js';
+import { EmailModule } from './email/email.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { HomeModule } from './home/home.module.js';
 import { QueueModule } from './queue/queue.module.js';
@@ -24,6 +25,7 @@ import { UploadsModule } from './uploads/uploads.module.js';
     UploadsModule,
     HomeModule,
     QueueModule,
+    EmailModule,
   ],
   controllers: [AppController],
   providers: [AppService],
