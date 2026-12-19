@@ -24,19 +24,17 @@ docker compose exec backend npm run migration:run
 docker compose exec backend npm run seed
 ```
 
-## Test images
+## Images and uploads
 
-The temporary images under `frontend/public/images` are ignored by Git because
-they are test assets, not final project content. They are not tracked or
-included in builds made from a repository checkout. A local Docker build will
-include them if the files exist in the build context.
+Template/sample images are not stored in the repository or in `frontend/public`.
+Images are runtime data: upload them through the admin panel and the backend
+stores WebP files in `UPLOAD_DIR` (mounted as the `uploads-data` volume). The
+backend serves them at `/uploads/:filename`, and the frontend proxies them at
+`/api/uploads/:filename`. `frontend/public` keeps only the icon and logo.
 
-To use images locally, recreate these directories with the same names and add
-the expected files:
-
-- `frontend/public/images/hero/`: `hero-1.avif`, `hero-2.avif`,
-  `hero-3.webp`, `hero-4.webp`, and `hero-5.avif`.
-- `frontend/public/images/ImageSections/`: the three desktop banners and their
-  `horizontalSectionMobile` variants referenced by the homepage carousel.
-- `frontend/public/images/productImages/`: the showcase images and the product
-  images referenced by the catalog seed in `backend/src/database/seeds/seed.ts`.
+The seed creates the sample catalog without images by default and never deletes
+images already uploaded. To load images from an external folder, set
+`SEED_ASSET_DIR` (for example a mounted folder outside the repository) with the
+source files in it or in `product-images/` and `home-images/`. Home defaults are
+seeded only when those image assets exist. Run `docker compose exec backend npm
+run seed` again to repopulate the catalog; configured Home content is kept.
