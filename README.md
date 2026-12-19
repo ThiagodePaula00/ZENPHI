@@ -41,6 +41,16 @@ subject gets the prefix `[para: <original address>]`. If
 message and does not call Resend. Production boot fails while `EMAIL_FROM`
 still uses `resend.dev`.
 
+## Recently viewed products
+
+`POST /products/:slug/view` records a visit in Redis (sorted set of product ids,
+at most 20, 30-day TTL). Logged users are keyed by their verified JWT id;
+visitors get an HttpOnly `zen_visitor` cookie (`__Host-zen_visitor` in
+production) created on the first view. `GET /products/recently-viewed` reads
+the ids and hydrates active products from Postgres, with
+`Cache-Control: private, no-store`. A Redis failure returns an empty list and
+never breaks the product page. Account deletion removes `recent:user:<id>`.
+
 ## Images and uploads
 
 Template/sample images are not stored in the repository or in `frontend/public`.

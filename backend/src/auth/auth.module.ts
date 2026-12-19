@@ -16,7 +16,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { EmailJobsService } from './email-jobs.service.js';
 import { AuthEmailFlowsService } from './email-flows.service.js';
-import { JwtAuthGuard, OriginGuard } from './guards.js';
+import { JwtAuthGuard, OptionalJwtAuthGuard, OriginGuard } from './guards.js';
 import { OpenOrdersService } from './open-orders.service.js';
 import { Argon2Service } from './password.js';
 import { AuthRateLimiter } from './rate-limit.service.js';
@@ -40,6 +40,7 @@ import { TokenService } from './token.service.js';
     Argon2Service,
     AuthRateLimiter,
     JwtAuthGuard,
+    OptionalJwtAuthGuard,
     OriginGuard,
     AdminGuard,
     AuthTokenService,
@@ -53,6 +54,7 @@ import { TokenService } from './token.service.js';
   exports: [
     TokenService,
     JwtAuthGuard,
+    OptionalJwtAuthGuard,
     OriginGuard,
     AdminGuard,
     EmailJobsService,

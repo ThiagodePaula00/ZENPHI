@@ -9,6 +9,8 @@ import { ProductColorProvider } from "../../../components/ProductColor";
 import ProductGallery from "../../../components/ProductGallery";
 import ProductGrid from "../../../components/ProductGrid";
 import ProductPurchase from "../../../components/ProductPurchase";
+import RecentlyViewed from "../../../components/RecentlyViewed";
+import RecentlyViewedTracker from "../../../components/RecentlyViewedTracker";
 import { getProduct, getProducts } from "../../../lib/api";
 import {
   categoryHref,
@@ -156,6 +158,9 @@ export default async function ProductPage({ params }: PageProps) {
               </div>
             </div>
           </ProductColorProvider>
+
+          <RecentlyViewedTracker slug={product.slug} />
+          <RecentlyViewed key={product.slug} exclude={product.slug} />
 
           {related.length > 0 ? (
             <section

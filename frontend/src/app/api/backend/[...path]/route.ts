@@ -22,6 +22,10 @@ async function proxy(
 
   if (origin) headers.set("origin", origin);
 
+  const cookie = request.headers.get("cookie");
+
+  if (cookie) headers.set("cookie", cookie);
+
   const method = request.method;
   const hasBody = !["GET", "HEAD"].includes(method);
 
@@ -42,6 +46,10 @@ async function proxy(
     const retryAfter = response.headers.get("retry-after");
 
     if (retryAfter) responseHeaders["retry-after"] = retryAfter;
+
+    const setCookie = response.headers.get("set-cookie");
+
+    if (setCookie) responseHeaders["set-cookie"] = setCookie;
 
     return new NextResponse(text || null, {
       status: response.status,

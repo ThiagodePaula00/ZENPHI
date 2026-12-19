@@ -155,6 +155,34 @@ export class ProductsService {
     };
   }
 
+  /** Id of an active, visible product by slug, or null. */
+  async findActiveId(slug: string): Promise<string | null> {
+    const product = await this.products.findOne({
+      where: { slug, status: 'active', isActive: true },
+      select: { id: true },
+    });
+
+    return product?.id ?? null;
+  }
+
+  /**
+   * Public card DTOs for the given ids, keeping the requested order and only
+   * active/visible products. Used to hydrate recently viewed ids.
+   */
+  async listPublicByIds(ids: string[]): Promise<ProductListItem[]> {
+    if (ids.length === 0) return [];
+
+    const rows = await this.products.find({
+      where: { id: In(ids), status: 'active', isActive: true },
+    });
+    const items = await this.withVariants(rows);
+    const byId = new Map(items.map((item) => [item.id, item]));
+
+    return ids
+      .map((id) => byId.get(id))
+      .filter((item): item is ProductListItem => Boolean(item));
+  }
+
   private async withVariants(
     rows: Product[],
   ): Promise<ProductListItem[]> {

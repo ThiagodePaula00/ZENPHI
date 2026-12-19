@@ -28,6 +28,14 @@ export const CurrentUser = createParamDecorator(
   },
 );
 
+export const OptionalCurrentUser = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): AuthUser | null => {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+
+    return request.user ?? null;
+  },
+);
+
 type UserRow = {
   id: string;
   email: string;
@@ -39,6 +47,38 @@ type UserRow = {
   deletionScheduledFor: Date | string | null;
 };
 
+/** Resolves the user from a Bearer token, or null when the token is invalid. */
+async function authenticateRequest(
+  request: AuthenticatedRequest,
+  tokens: TokenService,
+  dataSource: DataSource,
+): Promise<AuthUser | null> {
+  const header = request.headers.authorization;
+
+  if (!header?.startsWith('Bearer ')) return null;
+
+  const payload = await tokens.verifyAccessToken(header.slice(7).trim());
+
+  if (!payload) return null;
+
+  const rows = (await dataSource.query(
+    `SELECT u.id, u.email, u.name, u.role, u.token_version AS "tokenVersion",
+            u.email_verified_at AS "emailVerifiedAt", u.pending_email AS "pendingEmail",
+            (SELECT d.scheduled_for FROM account_deletions d
+              WHERE d.user_id = u.id AND d.status = 'scheduled'
+              ORDER BY d.scheduled_for DESC LIMIT 1) AS "deletionScheduledFor"
+       FROM users u WHERE u.id = $1`,
+    [payload.sub],
+  )) as UserRow[];
+  const user = rows[0];
+
+  if (!user || user.tokenVersion !== payload.ver || user.role !== payload.role) {
+    return null;
+  }
+
+  return toPublicUser(user, user.deletionScheduledFor);
+}
+
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -49,34 +89,38 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const header = request.headers.authorization;
+    const user = await authenticateRequest(request, this.tokens, this.dataSource);
 
-    if (!header?.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Sessão inválida.');
-    }
+    if (!user) throw new UnauthorizedException('Sessão inválida.');
 
-    const payload = await this.tokens.verifyAccessToken(header.slice(7).trim());
+    request.user = user;
 
-    if (!payload) {
-      throw new UnauthorizedException('Sessão inválida.');
-    }
+    return true;
+  }
+}
 
-    const rows = (await this.dataSource.query(
-      `SELECT u.id, u.email, u.name, u.role, u.token_version AS "tokenVersion",
-              u.email_verified_at AS "emailVerifiedAt", u.pending_email AS "pendingEmail",
-              (SELECT d.scheduled_for FROM account_deletions d
-                WHERE d.user_id = u.id AND d.status = 'scheduled'
-                ORDER BY d.scheduled_for DESC LIMIT 1) AS "deletionScheduledFor"
-         FROM users u WHERE u.id = $1`,
-      [payload.sub],
-    )) as UserRow[];
-    const user = rows[0];
+/**
+ * Authenticates when a Bearer token is present; requests without a token pass
+ * as anonymous. An invalid token still fails with 401 so the client refreshes.
+ */
+@Injectable()
+export class OptionalJwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly tokens: TokenService,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
+  ) {}
 
-    if (!user || user.tokenVersion !== payload.ver || user.role !== payload.role) {
-      throw new UnauthorizedException('Sessão inválida.');
-    }
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
 
-    request.user = toPublicUser(user, user.deletionScheduledFor);
+    if (!request.headers.authorization) return true;
+
+    const user = await authenticateRequest(request, this.tokens, this.dataSource);
+
+    if (!user) throw new UnauthorizedException('Sessão inválida.');
+
+    request.user = user;
 
     return true;
   }
