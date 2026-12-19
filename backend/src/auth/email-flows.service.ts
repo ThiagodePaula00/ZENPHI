@@ -332,12 +332,6 @@ export class AuthEmailFlowsService {
       throw new BadRequestException('Este já é o seu e-mail.');
     }
 
-    if (email === user.pendingEmail) {
-      throw new BadRequestException(
-        'Já existe uma confirmação pendente para este e-mail.',
-      );
-    }
-
     const existing = (await this.dataSource.query(
       `SELECT id FROM users WHERE lower(email) = $1 AND id <> $2 LIMIT 1`,
       [email, userId],
@@ -383,6 +377,20 @@ export class AuthEmailFlowsService {
       message:
         'Enviamos um link de confirmação para o novo e-mail e um aviso para o endereço atual.',
     };
+  }
+
+  async cancelEmailChange(userId: string): Promise<{ message: string }> {
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        `UPDATE users SET pending_email = NULL, updated_at = now() WHERE id = $1`,
+        [userId],
+      );
+      await this.tokens.invalidateForUser(manager, userId, 'email_change');
+    });
+
+    await this.events.record('email_change_canceled', userId);
+
+    return { message: 'Solicitação de troca de e-mail cancelada.' };
   }
 
   async confirmEmailChange(

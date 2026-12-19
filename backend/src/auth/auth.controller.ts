@@ -92,6 +92,13 @@ export class AuthController {
     return this.emailFlows.requestEmailChange(user.id, dto);
   }
 
+  @Post('email/cancel')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, OriginGuard)
+  cancelEmailChange(@CurrentUser() user: AuthUser) {
+    return this.emailFlows.cancelEmailChange(user.id);
+  }
+
   @Post('verify-email')
   @HttpCode(200)
   @UseGuards(OriginGuard)
