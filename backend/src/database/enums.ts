@@ -20,6 +20,10 @@ export const CATEGORY_LABELS: Record<ProductCategory, string> = {
   acessorios: 'Acessórios',
 };
 
+export const PRODUCT_STATUSES = ['draft', 'active', 'archived'] as const;
+
+export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
+
 export const USER_ROLES = ['user', 'admin'] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];

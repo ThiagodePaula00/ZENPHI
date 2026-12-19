@@ -61,7 +61,7 @@ export class ProductsService {
   }> {
     const query = this.products
       .createQueryBuilder('p')
-      .where('p.is_active = true');
+      .where("p.status = 'active' AND p.is_active = true");
 
     if (dto.categoria) {
       query.andWhere('p.category = :categoria', { categoria: dto.categoria });
@@ -121,7 +121,7 @@ export class ProductsService {
 
   async findBySlug(slug: string): Promise<ProductDetail> {
     const product = await this.products.findOne({
-      where: { slug, isActive: true },
+      where: { slug, status: 'active', isActive: true },
     });
 
     if (!product) {

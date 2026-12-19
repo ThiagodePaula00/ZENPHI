@@ -23,7 +23,7 @@ export class CategoriesController {
         .createQueryBuilder('p')
         .select('p.category', 'category')
         .addSelect('count(*)', 'count')
-        .where('p.is_active = true')
+        .where("p.status = 'active' AND p.is_active = true")
         .groupBy('p.category')
         .getRawMany();
 
