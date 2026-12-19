@@ -14,7 +14,9 @@ import AuthProvider from "../components/AuthProvider";
 import IntroScreen from "../components/IntroScreen";
 import InteractionFeedback from "../components/InteractionFeedback";
 import ScrollReveal from "../components/ScrollReveal";
+import ToastProvider from "../components/ToastProvider";
 
+import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -93,6 +95,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <AuthProvider />
         <InteractionFeedback />
         <ScrollReveal />
+        <ToastProvider />
         {children}
       </body>
     </html>

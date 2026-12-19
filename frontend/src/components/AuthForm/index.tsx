@@ -12,6 +12,7 @@ import {
   safeNext,
   useAuth,
 } from "../../lib/auth";
+import { notifyError } from "../../lib/toast";
 import styles from "./auth-form.module.css";
 
 type AuthFormProps = {
@@ -144,7 +145,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [invalidFields, setInvalidFields] = useState<Set<AuthField>>(
     () => new Set(),
@@ -170,12 +170,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
     setInvalidFields(new Set());
 
     if (isRegister) {
       if (name.trim().length === 0) {
-        setError("Informe seu nome.");
+        notifyError("Informe seu nome.");
         setInvalidFields(new Set(["name"]));
         return;
       }
@@ -183,13 +182,13 @@ export default function AuthForm({ mode }: AuthFormProps) {
       const issue = passwordIssue(password);
 
       if (issue) {
-        setError(issue);
+        notifyError(issue);
         setInvalidFields(new Set(["password"]));
         return;
       }
 
       if (password !== confirm) {
-        setError("As senhas não são iguais.");
+        notifyError("As senhas não são iguais.");
         setInvalidFields(new Set(["confirm"]));
         return;
       }
@@ -206,7 +205,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
       router.replace(next);
     } catch (caught) {
-      setError(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível concluir a ação.",
@@ -322,15 +321,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
             Confirmar senha
           </label>
         </div>
-      ) : null}
-
-      {error ? (
-        <p
-          className="border-l-2 border-foreground pl-3 text-sm text-foreground"
-          role="alert"
-        >
-          {error}
-        </p>
       ) : null}
 
       <button

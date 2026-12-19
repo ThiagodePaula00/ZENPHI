@@ -9,6 +9,7 @@ import type { ProductSize } from "../../lib/api";
 import { ApiError, apiFetch, useAuth } from "../../lib/auth";
 import { setBagCount } from "../../lib/bag";
 import { formatPrice, variantLabel } from "../../lib/catalog";
+import { notifyError } from "../../lib/toast";
 
 type CartItem = {
   id: string;
@@ -72,7 +73,6 @@ export default function CartStatus() {
     if (quantity < 1 || quantity > 10 || busyId) return;
 
     setBusyId(item.id);
-    setError(null);
 
     try {
       const data = await apiFetch<CartView>(`/cart/items/${item.id}`, {
@@ -83,7 +83,7 @@ export default function CartStatus() {
       setCart(data);
       setBagCount(data.itemCount);
     } catch (caught) {
-      setError(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível alterar a quantidade.",
@@ -97,7 +97,6 @@ export default function CartStatus() {
     if (busyId) return;
 
     setBusyId(item.id);
-    setError(null);
 
     try {
       await apiFetch<void>(`/cart/items/${item.id}`, { method: "DELETE" });
@@ -106,7 +105,7 @@ export default function CartStatus() {
       setCart(data);
       setBagCount(data.itemCount);
     } catch (caught) {
-      setError(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível remover o item.",
@@ -144,12 +143,6 @@ export default function CartStatus() {
 
   return (
     <div className="text-left">
-      {error ? (
-        <p className="mb-4 border-l-2 border-foreground pl-3 text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       <ul className="divide-y divide-border border-y border-border">
         {cart.items.map((item) => (
           <li

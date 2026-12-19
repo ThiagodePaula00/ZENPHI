@@ -10,6 +10,7 @@ import { ApiError, apiFetch, useAuth } from "../../lib/auth";
 import { setBagCount } from "../../lib/bag";
 import { formatPrice, variantLabel } from "../../lib/catalog";
 import { loadFavorites, resetFavorites, setFavorite } from "../../lib/favorites";
+import { notifyError, notifySuccess } from "../../lib/toast";
 
 type FavoriteItem = {
   id: string;
@@ -30,7 +31,6 @@ export default function FavoritesList() {
   const { status } = useAuth();
   const [items, setItems] = useState<FavoriteItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -70,8 +70,6 @@ export default function FavoritesList() {
     if (busyId) return;
 
     setBusyId(item.id);
-    setError(null);
-    setMessage(null);
 
     try {
       const cart = await apiFetch<{ itemCount: number }>("/cart/items", {
@@ -80,9 +78,9 @@ export default function FavoritesList() {
       });
 
       setBagCount(cart.itemCount);
-      setMessage(`${item.productName} foi adicionado ao carrinho.`);
+      notifySuccess(`${item.productName} foi adicionado ao carrinho.`);
     } catch (caught) {
-      setError(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível adicionar ao carrinho.",
@@ -96,8 +94,6 @@ export default function FavoritesList() {
     if (busyId) return;
 
     setBusyId(item.id);
-    setError(null);
-    setMessage(null);
 
     try {
       await setFavorite(item.variantId, false);
@@ -105,7 +101,7 @@ export default function FavoritesList() {
         current ? current.filter((entry) => entry.variantId !== item.variantId) : current,
       );
     } catch (caught) {
-      setError(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível remover dos favoritos.",
@@ -143,21 +139,6 @@ export default function FavoritesList() {
 
   return (
     <div className="text-left">
-      {error ? (
-        <p className="mb-4 border-l-2 border-foreground pl-3 text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p
-          className="mb-4 border-l-2 border-border pl-3 text-sm text-foreground-muted"
-          role="status"
-          aria-live="polite"
-        >
-          {message}
-        </p>
-      ) : null}
-
       <ul className="divide-y divide-border border-y border-border">
         {items.map((item) => (
           <li

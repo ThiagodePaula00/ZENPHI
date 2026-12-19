@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, useAuth } from "../../lib/auth";
 import { setBagCount } from "../../lib/bag";
 import { sizeLabel } from "../../lib/catalog";
+import { notifyError } from "../../lib/toast";
 import { useProductColor } from "../ProductColor";
 import type { ProductVariantOption } from "../ProductColor";
 
@@ -24,7 +25,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
   const { status } = useAuth();
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -45,7 +45,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
     pickSize,
     setColorName,
     colorName,
-    favoriteMessage,
   } = shared;
 
   const stock = selected?.stockQuantity ?? 0;
@@ -70,7 +69,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
     if (!requireLogin()) return;
 
     setBusy(true);
-    setMessage(null);
 
     try {
       const cart = await apiFetch<CartResponse>("/cart/items", {
@@ -84,7 +82,7 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       if (timerRef.current) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => setAdded(false), 1800);
     } catch (caught) {
-      setMessage(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível adicionar ao carrinho.",
@@ -99,8 +97,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
     : added
       ? "Adicionado ✓"
       : "Adicionar ao carrinho";
-
-  const feedback = favoriteMessage ?? message;
 
   return (
     <div className="mt-8">
@@ -136,7 +132,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
                 onClick={() => {
                   pickSize(item);
                   setAdded(false);
-                  setMessage(null);
                 }}
               >
                 {sizeLabel(item)}
@@ -169,7 +164,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
                 onClick={() => {
                   setColorName(variant.colorName);
                   setAdded(false);
-                  setMessage(null);
                 }}
               >
                 <span
@@ -196,16 +190,6 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       >
         {busy ? "Aguarde..." : buttonLabel}
       </button>
-
-      {feedback ? (
-        <p
-          className="mt-3 text-center text-xs text-foreground-muted"
-          role="status"
-          aria-live="polite"
-        >
-          {feedback}
-        </p>
-      ) : null}
 
       <button
         className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"

@@ -19,6 +19,7 @@ import {
   logout,
   useAuth,
 } from "../../lib/auth";
+import { notifyError, notifySuccess } from "../../lib/toast";
 import styles from "../AuthForm/auth-form.module.css";
 
 type Tab = "orders" | "account";
@@ -83,20 +84,15 @@ function AccountDetails() {
   const [email, setEmail] = useState("");
   const [emailPassword, setEmailPassword] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [emailMessage, setEmailMessage] = useState<string | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
 
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteAccepted, setDeleteAccepted] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [invalidFields, setInvalidFields] = useState<Set<AccountField>>(
     () => new Set(),
   );
@@ -129,20 +125,18 @@ function AccountDetails() {
 
   async function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setEmailError(null);
-    setEmailMessage(null);
     setInvalidFields(new Set());
 
     const nextEmail = email.trim();
 
     if (!nextEmail) {
-      setEmailError("Informe o novo e-mail.");
+      notifyError("Informe o novo e-mail.");
       setInvalidFields(new Set(["email"]));
       return;
     }
 
     if (!emailPassword) {
-      setEmailError("Informe sua senha atual.");
+      notifyError("Informe sua senha atual.");
       setInvalidFields(new Set(["emailPassword"]));
       return;
     }
@@ -153,9 +147,9 @@ function AccountDetails() {
       await changeEmail(nextEmail, emailPassword);
       setEmail("");
       setEmailPassword("");
-      setEmailMessage("E-mail atualizado.");
+      notifySuccess("E-mail atualizado.");
     } catch (caught) {
-      setEmailError(errorText(caught, "Não foi possível trocar o e-mail."));
+      notifyError(errorText(caught, "Não foi possível trocar o e-mail."));
       setInvalidFields(new Set(["email", "emailPassword"]));
     } finally {
       setEmailBusy(false);
@@ -164,12 +158,10 @@ function AccountDetails() {
 
   async function submitPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setPasswordError(null);
-    setPasswordMessage(null);
     setInvalidFields(new Set());
 
     if (!currentPassword) {
-      setPasswordError("Informe sua senha atual.");
+      notifyError("Informe sua senha atual.");
       setInvalidFields(new Set(["currentPassword"]));
       return;
     }
@@ -177,19 +169,19 @@ function AccountDetails() {
     const issue = passwordIssue(newPassword);
 
     if (issue) {
-      setPasswordError(issue);
+      notifyError(issue);
       setInvalidFields(new Set(["newPassword"]));
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setPasswordError("As senhas novas não são iguais.");
+      notifyError("As senhas novas não são iguais.");
       setInvalidFields(new Set(["confirmPassword"]));
       return;
     }
 
     if (newPassword === currentPassword) {
-      setPasswordError("A nova senha deve ser diferente da senha atual.");
+      notifyError("A nova senha deve ser diferente da senha atual.");
       setInvalidFields(new Set(["newPassword"]));
       return;
     }
@@ -201,11 +193,11 @@ function AccountDetails() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setPasswordMessage(
+      notifySuccess(
         "Senha alterada. As outras sessões abertas foram encerradas.",
       );
     } catch (caught) {
-      setPasswordError(errorText(caught, "Não foi possível trocar a senha."));
+      notifyError(errorText(caught, "Não foi possível trocar a senha."));
       setInvalidFields(new Set(["currentPassword"]));
     } finally {
       setPasswordBusy(false);
@@ -214,17 +206,16 @@ function AccountDetails() {
 
   async function submitDelete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setDeleteError(null);
     setInvalidFields(new Set());
 
     if (!deletePassword) {
-      setDeleteError("Informe sua senha atual.");
+      notifyError("Informe sua senha atual.");
       setInvalidFields(new Set(["deletePassword"]));
       return;
     }
 
     if (!deleteAccepted) {
-      setDeleteError("Confirme que entende que a exclusão é permanente.");
+      notifyError("Confirme que entende que a exclusão é permanente.");
       return;
     }
 
@@ -234,7 +225,7 @@ function AccountDetails() {
       await deleteAccount(deletePassword);
       router.replace("/");
     } catch (caught) {
-      setDeleteError(errorText(caught, "Não foi possível excluir a conta."));
+      notifyError(errorText(caught, "Não foi possível excluir a conta."));
       setInvalidFields(new Set(["deletePassword"]));
       setDeleteBusy(false);
     }
@@ -345,17 +336,6 @@ function AccountDetails() {
             </label>
           </div>
 
-          {emailError ? (
-            <p className="border-l-2 border-foreground pl-3 text-sm" role="alert">
-              {emailError}
-            </p>
-          ) : null}
-          {emailMessage ? (
-            <p className="border-l-2 border-border pl-3 text-sm text-foreground-muted" role="status">
-              {emailMessage}
-            </p>
-          ) : null}
-
           <div>
             <button className={primaryButtonClasses} type="submit" disabled={emailBusy}>
               {emailBusy ? "Salvando..." : "Salvar e-mail"}
@@ -452,17 +432,6 @@ function AccountDetails() {
             </label>
           </div>
 
-          {passwordError ? (
-            <p className="border-l-2 border-foreground pl-3 text-sm" role="alert">
-              {passwordError}
-            </p>
-          ) : null}
-          {passwordMessage ? (
-            <p className="border-l-2 border-border pl-3 text-sm text-foreground-muted" role="status">
-              {passwordMessage}
-            </p>
-          ) : null}
-
           <div>
             <button className={primaryButtonClasses} type="submit" disabled={passwordBusy}>
               {passwordBusy ? "Salvando..." : "Salvar senha"}
@@ -519,12 +488,6 @@ function AccountDetails() {
             />
             Entendo que a exclusão é permanente e não pode ser desfeita.
           </label>
-
-          {deleteError ? (
-            <p className="border-l-2 border-foreground pl-3 text-sm" role="alert">
-              {deleteError}
-            </p>
-          ) : null}
 
           <div>
             <button className={primaryButtonClasses} type="submit" disabled={deleteBusy}>

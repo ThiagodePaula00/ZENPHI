@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import type { ProductSize } from "../../lib/api";
 import { ApiError, useAuth } from "../../lib/auth";
 import { SIZE_ORDER } from "../../lib/catalog";
+import { notifyError, notifySuccess } from "../../lib/toast";
 import {
   loadFavorites,
   resetFavorites,
@@ -38,7 +39,6 @@ type ProductColorValue = {
   pickSize: (size: ProductSize) => void;
   favorited: boolean;
   favoriteBusy: boolean;
-  favoriteMessage: string | null;
   toggleFavorite: () => Promise<void>;
 };
 
@@ -72,7 +72,6 @@ export function ProductColorProvider({
   const [pickedSize, setPickedSize] = useState<ProductSize | null>(null);
   const [locked, setLocked] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
-  const [favoriteMessage, setFavoriteMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (status === "authenticated") {
@@ -119,13 +118,11 @@ export function ProductColorProvider({
   function setColorName(next: string | null) {
     setLocked(true);
     setPickedColorName(next);
-    setFavoriteMessage(null);
   }
 
   function pickSize(next: ProductSize) {
     setLocked(true);
     setPickedSize(next);
-    setFavoriteMessage(null);
 
     const forSize = variants.filter((variant) => variant.size === next);
     const current = forSize.find(
@@ -150,15 +147,14 @@ export function ProductColorProvider({
     setPickedSize(selected.size);
     setPickedColorName(selected.colorName);
     setFavoriteBusy(true);
-    setFavoriteMessage(null);
 
     try {
       await setFavorite(selected.id, !favorited);
-      setFavoriteMessage(
+      notifySuccess(
         favorited ? "Removido dos favoritos." : "Adicionado aos favoritos.",
       );
     } catch (caught) {
-      setFavoriteMessage(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível atualizar os favoritos.",
@@ -179,7 +175,6 @@ export function ProductColorProvider({
       pickSize,
       favorited,
       favoriteBusy,
-      favoriteMessage,
       toggleFavorite,
     }),
     // The functions use only the current state and derived values above.
@@ -192,7 +187,6 @@ export function ProductColorProvider({
       selected,
       favorited,
       favoriteBusy,
-      favoriteMessage,
     ],
   );
 
