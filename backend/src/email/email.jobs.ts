@@ -27,7 +27,7 @@ export const EMAIL_JOB_PAYLOAD_KEYS: Record<EmailJobName, readonly string[]> = {
   'resend-verification': ['userId', 'authTokenId'],
   welcome: ['userId'],
   'email-change-confirm': ['userId', 'authTokenId'],
-  'email-change-notify': ['userId', 'authTokenId'],
+  'email-change-notify': ['userId'],
   'email-changed': ['userId'],
   'password-reset': ['userId', 'authTokenId'],
   'password-changed': ['userId'],

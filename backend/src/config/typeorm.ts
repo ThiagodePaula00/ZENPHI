@@ -1,6 +1,9 @@
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
+import { AccountDeletion } from '../database/entities/account-deletion.entity.js';
+import { AuthEvent } from '../database/entities/auth-event.entity.js';
+import { AuthToken } from '../database/entities/auth-token.entity.js';
 import { CartItem } from '../database/entities/cart-item.entity.js';
 import { Cart } from '../database/entities/cart.entity.js';
 import { Favorite } from '../database/entities/favorite.entity.js';
@@ -20,6 +23,9 @@ export const entities = [
   ProductImage,
   User,
   RefreshToken,
+  AuthToken,
+  AccountDeletion,
+  AuthEvent,
   Cart,
   CartItem,
   Favorite,

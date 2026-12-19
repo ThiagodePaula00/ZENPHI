@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { Resend } from 'resend';
 
 import { emailConfig } from '../config/email.js';
-import { EmailProcessor } from './email.processor.js';
 import { QueueModule } from '../queue/queue.module.js';
 import { EMAIL_CONFIG, EmailService, RESEND_CLIENT } from './email.service.js';
 import { EmailQueue } from './email.queue.js';
@@ -22,8 +21,7 @@ import { EmailQueue } from './email.queue.js';
     },
     EmailService,
     EmailQueue,
-    EmailProcessor,
   ],
-  exports: [EmailService, EmailQueue],
+  exports: [EMAIL_CONFIG, EmailService, EmailQueue],
 })
 export class EmailModule {}

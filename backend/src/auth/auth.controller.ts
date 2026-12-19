@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   Patch,
@@ -11,14 +10,20 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 
+import { AccountDeletionService } from './account-deletion.service.js';
+import { AuthEmailFlowsService } from './email-flows.service.js';
 import { AuthService, type PublicUser } from './auth.service.js';
 import {
+  CancelDeletionDto,
   ChangeEmailDto,
   ChangePasswordDto,
   DeleteAccountDto,
+  ForgotPasswordDto,
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
+  ResetPasswordDto,
+  TokenDto,
 } from './dto/auth.dto.js';
 import {
   CurrentUser,
@@ -26,10 +31,15 @@ import {
   OriginGuard,
   type AuthUser,
 } from './guards.js';
+import { clientIp } from './rate-limit.service.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly emailFlows: AuthEmailFlowsService,
+    private readonly accountDeletion: AccountDeletionService,
+  ) {}
 
   @Post('register')
   @HttpCode(201)
@@ -61,7 +71,7 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  me(@CurrentUser() user: AuthUser): PublicUser {
+  me(@CurrentUser() user: PublicUser): PublicUser {
     return user;
   }
 
@@ -76,18 +86,82 @@ export class AuthController {
   }
 
   @Patch('email')
+  @HttpCode(202)
   @UseGuards(JwtAuthGuard, OriginGuard)
   changeEmail(@CurrentUser() user: AuthUser, @Body() dto: ChangeEmailDto) {
-    return this.authService.changeEmail(user.id, dto);
+    return this.emailFlows.requestEmailChange(user.id, dto);
   }
 
-  @Delete('account')
-  @HttpCode(204)
+  @Post('verify-email')
+  @HttpCode(200)
+  @UseGuards(OriginGuard)
+  verifyEmail(@Body() dto: TokenDto, @Req() request: Request) {
+    return this.emailFlows.verifyEmail(dto.token, clientIp(request));
+  }
+
+  @Post('resend-verification')
+  @HttpCode(202)
   @UseGuards(JwtAuthGuard, OriginGuard)
-  async deleteAccount(
+  resendVerification(@CurrentUser() user: AuthUser, @Req() request: Request) {
+    return this.emailFlows.resendVerification(user.id, clientIp(request));
+  }
+
+  @Post('forgot-password')
+  @HttpCode(202)
+  @UseGuards(OriginGuard)
+  forgotPassword(@Body() dto: ForgotPasswordDto, @Req() request: Request) {
+    return this.emailFlows.forgotPassword(dto, clientIp(request));
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @UseGuards(OriginGuard)
+  resetPassword(@Body() dto: ResetPasswordDto, @Req() request: Request) {
+    return this.emailFlows.resetPassword(dto, clientIp(request));
+  }
+
+  @Post('confirm-email-change')
+  @HttpCode(200)
+  @UseGuards(OriginGuard)
+  confirmEmailChange(@Body() dto: TokenDto, @Req() request: Request) {
+    return this.emailFlows.confirmEmailChange(dto.token, clientIp(request));
+  }
+
+  @Post('account/delete')
+  @HttpCode(202)
+  @UseGuards(JwtAuthGuard, OriginGuard)
+  requestDeleteAccount(
     @CurrentUser() user: AuthUser,
     @Body() dto: DeleteAccountDto,
-  ): Promise<void> {
-    await this.authService.deleteAccount(user.id, dto);
+    @Req() request: Request,
+  ) {
+    return this.accountDeletion.requestDeletion(
+      user.id,
+      dto,
+      clientIp(request),
+    );
+  }
+
+  @Post('account/delete/confirm')
+  @HttpCode(200)
+  @UseGuards(OriginGuard)
+  confirmDeleteAccount(@Body() dto: TokenDto, @Req() request: Request) {
+    return this.accountDeletion.confirmDeletion(
+      dto.token,
+      clientIp(request),
+    );
+  }
+
+  @Post('account/delete/cancel')
+  @HttpCode(200)
+  @UseGuards(OriginGuard)
+  cancelDeleteAccount(@Body() dto: CancelDeletionDto, @Req() request: Request) {
+    const ip = clientIp(request);
+
+    if (dto.token) {
+      return this.accountDeletion.cancelDeletionByToken(dto.token, ip);
+    }
+
+    return this.accountDeletion.cancelDeletionForSession(request, ip);
   }
 }

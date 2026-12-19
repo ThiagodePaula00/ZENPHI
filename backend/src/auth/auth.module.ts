@@ -1,18 +1,38 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { AccountDeletion } from '../database/entities/account-deletion.entity.js';
+import { AuthEvent } from '../database/entities/auth-event.entity.js';
+import { AuthToken } from '../database/entities/auth-token.entity.js';
 import { RefreshToken } from '../database/entities/refresh-token.entity.js';
 import { User } from '../database/entities/user.entity.js';
+import { EmailModule } from '../email/email.module.js';
+import { AccountDeletionService } from './account-deletion.service.js';
+import { AdminGuard } from './admin.guard.js';
+import { AuthEmailRateLimiter } from './auth-email-rate-limiter.service.js';
+import { AuthEventsService } from './auth-events.service.js';
+import { AuthTokenService } from './auth-token.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { AdminGuard } from './admin.guard.js';
+import { EmailJobsService } from './email-jobs.service.js';
+import { AuthEmailFlowsService } from './email-flows.service.js';
 import { JwtAuthGuard, OriginGuard } from './guards.js';
+import { OpenOrdersService } from './open-orders.service.js';
 import { Argon2Service } from './password.js';
 import { AuthRateLimiter } from './rate-limit.service.js';
 import { TokenService } from './token.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, RefreshToken])],
+  imports: [
+    TypeOrmModule.forFeature([
+      User,
+      RefreshToken,
+      AuthToken,
+      AccountDeletion,
+      AuthEvent,
+    ]),
+    EmailModule,
+  ],
   controllers: [AuthController],
   providers: [
     AuthService,
@@ -22,7 +42,22 @@ import { TokenService } from './token.service.js';
     JwtAuthGuard,
     OriginGuard,
     AdminGuard,
+    AuthTokenService,
+    AuthEmailRateLimiter,
+    AuthEventsService,
+    OpenOrdersService,
+    AuthEmailFlowsService,
+    AccountDeletionService,
+    EmailJobsService,
   ],
-  exports: [TokenService, JwtAuthGuard, OriginGuard, AdminGuard],
+  exports: [
+    TokenService,
+    JwtAuthGuard,
+    OriginGuard,
+    AdminGuard,
+    EmailJobsService,
+    AccountDeletionService,
+    OpenOrdersService,
+  ],
 })
 export class AuthModule {}

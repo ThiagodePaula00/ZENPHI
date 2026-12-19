@@ -33,6 +33,12 @@ export class User {
   @Column({ type: 'integer', name: 'token_version', default: 0 })
   tokenVersion!: number;
 
+  @Column({ type: 'timestamptz', name: 'email_verified_at', nullable: true })
+  emailVerifiedAt!: Date | null;
+
+  @Column({ type: 'varchar', length: 254, name: 'pending_email', nullable: true })
+  pendingEmail!: string | null;
+
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   createdAt!: Date;
 

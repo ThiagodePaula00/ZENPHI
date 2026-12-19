@@ -11,14 +11,10 @@ import type { Request } from 'express';
 import { DataSource } from 'typeorm';
 
 import type { UserRole } from '../database/enums.js';
+import { toPublicUser, type PublicUser } from './public-user.js';
 import { TokenService } from './token.service.js';
 
-export type AuthUser = {
-  id: string;
-  email: string;
-  name: string;
-  role: 'user' | 'admin';
-};
+export type AuthUser = PublicUser;
 
 type AuthenticatedRequest = Request & { user?: AuthUser };
 
@@ -38,6 +34,9 @@ type UserRow = {
   name: string;
   role: UserRole;
   tokenVersion: number;
+  emailVerifiedAt: Date | string | null;
+  pendingEmail: string | null;
+  deletionScheduledFor: Date | string | null;
 };
 
 @Injectable()
@@ -63,8 +62,12 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const rows = (await this.dataSource.query(
-      `SELECT id, email, name, role, token_version AS "tokenVersion"
-         FROM users WHERE id = $1`,
+      `SELECT u.id, u.email, u.name, u.role, u.token_version AS "tokenVersion",
+              u.email_verified_at AS "emailVerifiedAt", u.pending_email AS "pendingEmail",
+              (SELECT d.scheduled_for FROM account_deletions d
+                WHERE d.user_id = u.id AND d.status = 'scheduled'
+                ORDER BY d.scheduled_for DESC LIMIT 1) AS "deletionScheduledFor"
+         FROM users u WHERE u.id = $1`,
       [payload.sub],
     )) as UserRow[];
     const user = rows[0];
@@ -73,12 +76,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Sessão inválida.');
     }
 
-    request.user = {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-    };
+    request.user = toPublicUser(user, user.deletionScheduledFor);
 
     return true;
   }

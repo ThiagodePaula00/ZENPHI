@@ -2,56 +2,38 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, QueryFailedError, Repository } from 'typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 
 import { RefreshToken } from '../database/entities/refresh-token.entity.js';
 import { User } from '../database/entities/user.entity.js';
 import type { UserRole } from '../database/enums.js';
+import { buildJobId } from '../email/email.jobs.js';
+import { EmailQueue } from '../email/email.queue.js';
 import { Argon2Service, validatePassword } from './password.js';
+import { toPublicUser, type AuthPayload } from './public-user.js';
 import { AuthRateLimiter, authRateLimitKey, clientIp } from './rate-limit.service.js';
 import { TokenService } from './token.service.js';
 import {
-  ChangeEmailDto,
   ChangePasswordDto,
-  DeleteAccountDto,
   LoginDto,
   RegisterDto,
 } from './dto/auth.dto.js';
 import type { Request } from 'express';
 
-export type PublicUser = {
-  id: string;
-  email: string;
-  name: string;
-  role: UserRole;
-};
-
-export type AuthPayload = {
-  accessToken: string;
-  refreshToken: string;
-  refreshExpiresAt: string;
-  user: PublicUser;
-};
+export type { AuthPayload, PublicUser } from './public-user.js';
 
 const INVALID_CREDENTIALS = 'E-mail ou senha inválidos.';
-
-function toPublicUser(user: User): PublicUser {
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-  };
-}
 
 @Injectable()
 export class AuthService implements OnModuleInit {
   private dummyHash = '';
+  private readonly logger = new Logger(AuthService.name);
 
   constructor(
     @InjectDataSource()
@@ -63,6 +45,7 @@ export class AuthService implements OnModuleInit {
     private readonly argon: Argon2Service,
     private readonly tokens: TokenService,
     private readonly rateLimiter: AuthRateLimiter,
+    private readonly emailQueue: EmailQueue,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -126,6 +109,8 @@ export class AuthService implements OnModuleInit {
 
       throw error;
     }
+
+    await this.enqueueVerification(created.id);
 
     return this.issueSession(created);
   }
@@ -204,12 +189,13 @@ export class AuthService implements OnModuleInit {
       );
 
       const accessToken = await this.tokens.signAccessToken(user);
+      const scheduled = await this.scheduledDeletionFor(user.id, manager);
 
       return {
         accessToken,
         refreshToken: nextToken,
         refreshExpiresAt: locked.expiresAt.toISOString(),
-        user: toPublicUser(user),
+        user: toPublicUser(user, scheduled),
       };
     });
 
@@ -269,74 +255,16 @@ export class AuthService implements OnModuleInit {
       return repo.findOneOrFail({ where: { id: userId } });
     });
 
-    return this.issueSession(updated);
-  }
-
-  async changeEmail(userId: string, dto: ChangeEmailDto): Promise<AuthPayload> {
-    const keys = [authRateLimitKey('account', userId)];
-    const user = await this.users.findOne({ where: { id: userId } });
-
-    if (!user) throw new UnauthorizedException('Sessão inválida.');
-
-    await this.verifyAccountPassword(user, dto.password, keys);
-
-    const email = dto.email.trim().toLowerCase();
-
-    if (email === user.email) {
-      throw new BadRequestException('Este já é o seu e-mail.');
-    }
-
-    const existing = await this.users
-      .createQueryBuilder('u')
-      .where('lower(u.email) = :email', { email })
-      .getOne();
-
-    if (existing && existing.id !== userId) {
-      throw new ConflictException('Este e-mail já está cadastrado.');
-    }
-
-    let updated: User;
-
-    try {
-      updated = await this.dataSource.transaction(async (manager) => {
-        const repo = manager.getRepository(User);
-
-        // Changing the e-mail ends every other session, like a password change.
-        await repo.update({ id: userId }, { email });
-        await repo.increment({ id: userId }, 'tokenVersion', 1);
-        await manager
-          .getRepository(RefreshToken)
-          .update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
-
-        return repo.findOneOrFail({ where: { id: userId } });
-      });
-    } catch (error) {
-      if (
-        error instanceof QueryFailedError &&
-        (error.driverError as { code?: string } | undefined)?.code === '23505'
-      ) {
-        throw new ConflictException('Este e-mail já está cadastrado.');
-      }
-
-      throw error;
-    }
+    await this.enqueueEmailJob('password-changed', { userId }, [
+      'email-password-changed',
+      userId,
+      randomUUID(),
+    ]);
 
     return this.issueSession(updated);
   }
 
-  async deleteAccount(userId: string, dto: DeleteAccountDto): Promise<void> {
-    const keys = [authRateLimitKey('account', userId)];
-    const user = await this.users.findOne({ where: { id: userId } });
-
-    if (!user) throw new UnauthorizedException('Sessão inválida.');
-
-    await this.verifyAccountPassword(user, dto.password, keys);
-
-    // Database cascade removes sessions, cart and favorites.
-    await this.users.delete({ id: userId });
-  }
-
-  private async verifyAccountPassword(
+  async verifyAccountPassword(
     user: User,
     password: string,
     keys: string[],
@@ -372,6 +300,54 @@ export class AuthService implements OnModuleInit {
     );
   }
 
+  private async enqueueVerification(userId: string): Promise<void> {
+    const authTokenId = randomUUID();
+    const queued = await this.enqueueEmailJob(
+      'verify-email',
+      { userId, authTokenId },
+      ['email-verify', authTokenId],
+    );
+
+    if (!queued) {
+      this.logger.warn(`Verification e-mail not queued for user=${userId}`);
+    }
+  }
+
+  private async enqueueEmailJob(
+    name: 'verify-email' | 'password-changed',
+    data: Record<string, string>,
+    jobIdParts: string[],
+  ): Promise<boolean> {
+    try {
+      await this.emailQueue.enqueue({
+        name,
+        data,
+        jobId: buildJobId(...jobIdParts),
+      });
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Could not queue ${name}: ${error instanceof Error ? error.name : 'error'}`,
+      );
+      return false;
+    }
+  }
+
+  private async scheduledDeletionFor(
+    userId: string,
+    manager?: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+  ): Promise<Date | string | null> {
+    const runner = manager ?? this.dataSource;
+    const rows = (await runner.query(
+      `SELECT scheduled_for AS "scheduledFor" FROM account_deletions
+        WHERE user_id = $1 AND status = 'scheduled'
+        ORDER BY scheduled_for DESC LIMIT 1`,
+      [userId],
+    )) as { scheduledFor: Date | string | null }[];
+
+    return rows[0]?.scheduledFor ?? null;
+  }
+
   private async issueSession(user: User): Promise<AuthPayload> {
     const refreshToken = this.tokens.generateRefreshToken();
     const expiresAt = this.tokens.refreshExpiry();
@@ -386,12 +362,14 @@ export class AuthService implements OnModuleInit {
     });
 
     const accessToken = await this.tokens.signAccessToken(user);
+    const scheduled = await this.scheduledDeletionFor(user.id);
 
     return {
       accessToken,
       refreshToken,
       refreshExpiresAt: expiresAt.toISOString(),
-      user: toPublicUser(user),
+      user: toPublicUser(user, scheduled),
     };
   }
 }
+

@@ -2,7 +2,9 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 
-import { EMAIL_QUEUE } from '../queue/queue.constants.js';
+import { AccountDeletionService } from '../auth/account-deletion.service.js';
+import { EmailJobsService } from '../auth/email-jobs.service.js';
+import { isUuid } from './email.jobs.js';
 import {
   isEmailJobName,
   validateEmailJobPayload,
@@ -13,11 +15,12 @@ import {
   EmailService,
   type EmailConfigValue,
 } from './email.service.js';
+import { ACCOUNT_DELETE_JOB, EMAIL_QUEUE } from '../queue/queue.constants.js';
 
 /**
- * E-mail worker. The job payload carries internal IDs only: the worker loads
- * the current state, generates tokens when needed and renders the template.
- * Real flows are added in the auth flows phase; this phase handles the test job.
+ * Queue worker. E-mail jobs carry internal IDs only: the worker loads the
+ * current state, generates tokens when needed and renders the template.
+ * The `account-delete` job runs the scheduled deletion at its due time.
  */
 @Processor(EMAIL_QUEUE, { concurrency: 3 })
 export class EmailProcessor extends WorkerHost {
@@ -26,14 +29,21 @@ export class EmailProcessor extends WorkerHost {
   constructor(
     private readonly emailService: EmailService,
     @Inject(EMAIL_CONFIG) private readonly config: EmailConfigValue,
+    private readonly emailJobs: EmailJobsService,
+    private readonly accountDeletion: AccountDeletionService,
   ) {
     super();
   }
 
   async process(job: Job): Promise<void> {
+    if (job.name === ACCOUNT_DELETE_JOB) {
+      await this.processAccountDeletion(job);
+      return;
+    }
+
     if (!isEmailJobName(job.name)) {
-      this.logger.warn('Unknown email job rejected.');
-      throw new UnrecoverableError('Unknown email job');
+      this.logger.warn('Unknown job rejected.');
+      throw new UnrecoverableError('Unknown job');
     }
 
     const payload = validateEmailJobPayload(job.name, job.data);
@@ -43,22 +53,22 @@ export class EmailProcessor extends WorkerHost {
       throw new UnrecoverableError('Invalid email job payload');
     }
 
-    if (job.name !== 'email-test') {
-      this.logger.warn(`Email job without handler rejected: ${job.name}`);
-      throw new UnrecoverableError('Unsupported email job');
-    }
-
     const jobId = String(job.id ?? 'job');
 
     try {
-      await this.emailService.send({
-        to: this.config.testRecipient ?? 'test@example.com',
-        subject: 'Teste de e-mail ZENφ',
-        html: '<p>Este é um e-mail de teste do ZENφ.</p>',
-        text: 'Este é um e-mail de teste do ZENφ.',
-        idempotencyKey: jobId,
-        event: job.name,
-      });
+      if (job.name === 'email-test') {
+        await this.emailService.send({
+          to: this.config.testRecipient ?? 'test@example.com',
+          subject: 'Teste de e-mail ZENφ',
+          html: '<p>Este é um e-mail de teste do ZENφ.</p>',
+          text: 'Este é um e-mail de teste do ZENφ.',
+          idempotencyKey: jobId,
+          event: job.name,
+        });
+        return;
+      }
+
+      await this.emailJobs.process(job.name, payload, jobId);
     } catch (error) {
       if (error instanceof EmailPermanentError) {
         throw new UnrecoverableError(error.message);
@@ -66,5 +76,31 @@ export class EmailProcessor extends WorkerHost {
 
       throw error;
     }
+  }
+
+  private async processAccountDeletion(job: Job): Promise<void> {
+    const data = job.data as unknown;
+
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      Array.isArray(data) ||
+      Object.keys(data).some(
+        (key) => key !== 'userId' && key !== 'deletionId',
+      )
+    ) {
+      throw new UnrecoverableError('Invalid account deletion job payload');
+    }
+
+    const payload = data as Record<string, unknown>;
+
+    if (!isUuid(payload.userId) || !isUuid(payload.deletionId)) {
+      throw new UnrecoverableError('Invalid account deletion job payload');
+    }
+
+    await this.accountDeletion.executeScheduled(
+      payload.userId,
+      payload.deletionId,
+    );
   }
 }
