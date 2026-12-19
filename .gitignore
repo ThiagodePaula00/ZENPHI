@@ -12,3 +12,7 @@ build/
 *.log
 .DS_Store
 security.md
+
+# Runtime uploads and optional local seed source images (never commit template images)
+backend/uploads/
+backend/seed-assets/

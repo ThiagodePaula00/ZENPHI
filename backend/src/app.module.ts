@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AppController } from './app.controller.js';
@@ -8,14 +9,17 @@ import { CartModule } from './cart/cart.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { databaseOptions } from './config/typeorm.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
+import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRootAsync({ useFactory: databaseOptions }),
     CatalogModule,
     AuthModule,
     CartModule,
     FavoritesModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
