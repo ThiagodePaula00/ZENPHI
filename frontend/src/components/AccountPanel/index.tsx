@@ -74,7 +74,7 @@ function OrdersPanel() {
   );
 }
 
-function AccountDetails() {
+export function AccountDetails() {
   const router = useRouter();
   const { user } = useAuth();
 

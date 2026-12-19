@@ -22,10 +22,6 @@ async function proxy(
 
   if (origin) headers.set("origin", origin);
 
-  const forwardedFor = request.headers.get("x-forwarded-for");
-
-  if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
-
   const method = request.method;
   const hasBody = !["GET", "HEAD"].includes(method);
 
@@ -38,6 +34,7 @@ async function proxy(
     });
 
     const text = await response.text();
+
     const responseHeaders: Record<string, string> = {
       "content-type": response.headers.get("content-type") ?? "application/json",
       "cache-control": "no-store",

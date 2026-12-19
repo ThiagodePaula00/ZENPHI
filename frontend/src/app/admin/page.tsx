@@ -3,7 +3,7 @@
 import { notFound, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import AccountPanel from "../../components/AccountPanel";
+import AdminPanel from "../../components/AdminPanel";
 import { Container } from "../../components/Container";
 import Footer from "../../components/Footer";
 import Header from "../../components/Header";
@@ -46,7 +46,7 @@ export default function AdminPage() {
       caption="Administrador"
       align="start"
     >
-      <AccountPanel />
+      <AdminPanel />
     </ServicePage>
   );
 }

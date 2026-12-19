@@ -350,6 +350,101 @@ export async function logout(): Promise<void> {
   setAnonymous();
 }
 
+export type UploadedImage = {
+  filename: string;
+  url: string;
+  width: number;
+  height: number;
+  bytes: number;
+  format: "webp";
+  mode: "default" | "cutout";
+};
+
+/** Sends one image through the server-side admin upload proxy. */
+export async function uploadImage(
+  file: File,
+  mode: "default" | "cutout" = "default",
+): Promise<UploadedImage> {
+  const send = () => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+
+    return fetch(`/api/admin/uploads?mode=${mode}`, {
+      method: "POST",
+      headers: accessToken
+        ? { authorization: `Bearer ${accessToken}` }
+        : undefined,
+      body: form,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  };
+
+  let response: Response;
+
+  try {
+    response = await send();
+
+    if (response.status === 401 && accessToken) {
+      const renewed = await refreshAccess();
+      if (renewed) response = await send();
+    }
+  } catch {
+    throw new ApiError("Não foi possível conectar. Tente novamente.", 0);
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new ApiError(
+      messageFrom(data, "Não foi possível enviar a imagem."),
+      response.status,
+    );
+  }
+
+  return data as UploadedImage;
+}
+
+/** Saves the Home content through the Next route and revalidates the cache. */
+export async function saveAdminHome<T>(body: unknown): Promise<T> {
+  const send = () =>
+    fetch("/api/admin/home", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+
+  let response: Response;
+
+  try {
+    response = await send();
+
+    if (response.status === 401 && accessToken) {
+      const renewed = await refreshAccess();
+      if (renewed) response = await send();
+    }
+  } catch {
+    throw new ApiError("Não foi possível conectar. Tente novamente.", 0);
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new ApiError(
+      messageFrom(data, "Não foi possível salvar a Home."),
+      response.status,
+    );
+  }
+
+  return data as T;
+}
+
 export function useAuth(): AuthState {
   return useSyncExternalStore(
     subscribeAuth,
