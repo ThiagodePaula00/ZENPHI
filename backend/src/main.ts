@@ -9,6 +9,8 @@ import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Lets BullMQ workers close their Redis connections on shutdown.
+  app.enableShutdownHooks();
   app.disable('x-powered-by');
   app.use((_request: Request, response: Response, next: NextFunction) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');

@@ -10,6 +10,7 @@ import { CatalogModule } from './catalog/catalog.module.js';
 import { databaseOptions } from './config/typeorm.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { HomeModule } from './home/home.module.js';
+import { QueueModule } from './queue/queue.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
@@ -22,6 +23,7 @@ import { UploadsModule } from './uploads/uploads.module.js';
     FavoritesModule,
     UploadsModule,
     HomeModule,
+    QueueModule,
   ],
   controllers: [AppController],
   providers: [AppService],

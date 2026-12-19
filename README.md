@@ -24,6 +24,23 @@ docker compose exec backend npm run migration:run
 docker compose exec backend npm run seed
 ```
 
+## Redis, queues and e-mail
+
+The `redis` service stores BullMQ queues (prefix `zenphi`, queue `emails`) and
+shared application state. It has no published port: only the backend container
+reaches it at `redis://redis:6379`. Redis runs with `appendonly yes` and
+`maxmemory-policy noeviction`, as BullMQ requires. In production set `REDIS_URL`
+with TLS and a password (`rediss://user:password@host:6379`).
+
+Transactional e-mail uses Resend. Set `RESEND_API_KEY`, `EMAIL_FROM`,
+`EMAIL_REPLY_TO` (optional) and `EMAIL_TEST_RECIPIENT` in `backend/.env`.
+Without a verified domain the sender must stay at `resend.dev`; outside
+production every message is redirected to `EMAIL_TEST_RECIPIENT` and the
+subject gets the prefix `[para: <original address>]`. If
+`EMAIL_TEST_RECIPIENT` is empty outside production, the backend only logs the
+message and does not call Resend. Production boot fails while `EMAIL_FROM`
+still uses `resend.dev`.
+
 ## Images and uploads
 
 Template/sample images are not stored in the repository or in `frontend/public`.
