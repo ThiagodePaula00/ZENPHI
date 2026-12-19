@@ -33,7 +33,7 @@ function hrefWith(
 }
 
 const chipBase =
-  "inline-flex min-h-9 items-center border px-3 text-[0.62rem] uppercase tracking-[0.14em] no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+  "inline-flex min-h-9 items-center rounded-sm border px-3 text-[0.62rem] uppercase tracking-[0.14em] no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
 const chipOn = "border-foreground bg-foreground text-background";
 const chipOff = "border-border";

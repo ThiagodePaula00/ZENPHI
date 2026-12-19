@@ -56,7 +56,7 @@ export default async function CategoryPage({
 
               <Link
                 data-press-feedback
-                className="inline-flex min-h-9 items-center gap-2 border border-foreground px-2.5 text-xs uppercase tracking-wide no-underline transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className="inline-flex min-h-9 items-center gap-2 rounded-sm border border-foreground px-2.5 text-xs uppercase tracking-wide no-underline transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                 href={`/produtos?categoria=${category}`}
                 aria-label={`Filtrar ${title.toLocaleLowerCase("pt-BR")}`}
               >

@@ -15,6 +15,7 @@ import type { ProductListItem, ProductSize } from "../../lib/api";
 import { ApiError, useAuth } from "../../lib/auth";
 import { flyToFavorites } from "../../lib/bag";
 import { discountPercent, formatPrice, sizeLabel, SIZE_ORDER } from "../../lib/catalog";
+import { notifyError } from "../../lib/toast";
 import {
   loadFavorites,
   resetFavorites,
@@ -98,11 +99,9 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
 
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickColorName, setPickColorName] = useState<string | null>(null);
   const [pickSize, setPickSize] = useState<ProductSize | null>(null);
-  const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   // The grid downloads only the cover and the second photo. Other photos load
   // the first time the user navigates to them.
   const [loaded, setLoaded] = useState<number[]>([0, 1]);
@@ -144,6 +143,18 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
     ),
   );
 
+  const pickedVariant =
+    pickColorName && pickSize
+      ? (inStock.find(
+          (variant) =>
+            sameColor(variant.colorName, pickColorName) &&
+            variant.size === pickSize,
+        ) ?? null)
+      : null;
+  const pickedVariantFavorited = pickedVariant
+    ? favoriteIds.has(pickedVariant.id)
+    : false;
+
   useEffect(() => {
     if (!pickerOpen) return;
 
@@ -160,7 +171,6 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
     setPickedColor(name);
     setActive(0);
     setLoaded([0, 1]);
-    setMessage(null);
   }
 
   function show(index: number) {
@@ -182,22 +192,36 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
   }
 
   function openPicker() {
+    const favoritedForColor = group
+      ? inStock.find(
+          (variant) =>
+            sameColor(variant.colorName, group.name) &&
+            favoriteIds.has(variant.id),
+        )
+      : undefined;
+    const firstFavorited = inStock.find((variant) =>
+      favoriteIds.has(variant.id),
+    );
+    const initialVariant = favoritedForColor ?? firstFavorited;
+
     const initialColor =
+      initialVariant?.colorName ??
       inStock.find((variant) =>
         group ? sameColor(variant.colorName, group.name) : false,
       )?.colorName ??
       inStock[0]?.colorName ??
       null;
-    const initialSize = initialColor
-      ? (inStock.find(
-          (variant) =>
-            sameColor(variant.colorName, initialColor) && variant.stockQuantity > 0,
-        )?.size ?? null)
-      : null;
+    const initialSize =
+      initialVariant?.size ??
+      (initialColor
+        ? (inStock.find(
+            (variant) =>
+              sameColor(variant.colorName, initialColor) && variant.stockQuantity > 0,
+          )?.size ?? null)
+        : null);
 
     setPickColorName(initialColor);
     setPickSize(initialSize);
-    setPickerMessage(null);
     setPickerOpen(true);
   }
 
@@ -205,8 +229,6 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
     if (busy) return;
 
     setBusy(true);
-    setMessage(null);
-    setPickerMessage(null);
 
     try {
       await setFavorite(variantId, true);
@@ -216,29 +238,26 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
         images[active]?.url ?? images[0]?.url ?? product.imageUrl,
       );
     } catch (caught) {
-      const text =
+      notifyError(
         caught instanceof ApiError
           ? caught.message
-          : "Não foi possível atualizar os favoritos.";
-      setMessage(text);
-      setPickerMessage(text);
+          : "Não foi possível atualizar os favoritos.",
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  async function removeSelectedFavorite() {
-    if (!selected || busy) return;
-
-    if (!requireLogin()) return;
+  async function removeFavorite(variantId: string) {
+    if (busy) return;
 
     setBusy(true);
-    setMessage(null);
 
     try {
-      await setFavorite(selected.id, false);
+      await setFavorite(variantId, false);
+      setPickerOpen(false);
     } catch (caught) {
-      setMessage(
+      notifyError(
         caught instanceof ApiError
           ? caught.message
           : "Não foi possível atualizar os favoritos.",
@@ -253,23 +272,18 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
 
     if (!requireLogin()) return;
 
-    if (selectedFavorited) {
-      void removeSelectedFavorite();
-      return;
-    }
-
     openPicker();
   }
 
   function confirmPicker() {
-    if (!pickColorName || !pickSize) return;
+    if (!pickedVariant) return;
 
-    const target = inStock.find(
-      (variant) =>
-        sameColor(variant.colorName, pickColorName) && variant.size === pickSize,
-    );
+    if (pickedVariantFavorited) {
+      void removeFavorite(pickedVariant.id);
+      return;
+    }
 
-    if (target) void addFavorite(target.id);
+    void addFavorite(pickedVariant.id);
   }
 
   return (
@@ -428,21 +442,14 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
           ) : null}
         </p>
 
-        {message ? (
-          <p
-            className="text-center text-[0.65rem] text-foreground-muted"
-            role="status"
-            aria-live="polite"
-          >
-            {message}
-          </p>
-        ) : null}
       </div>
 
       {pickerOpen
         ? createPortal(
             <div
-              className="fixed inset-0 z-2000 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-sm"
+              className={`fixed inset-0 z-2000 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-sm ${
+                isMobile ? "" : "rounded-xl"
+              }`}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setPickerOpen(false);
@@ -493,7 +500,6 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
                             variant.stockQuantity > 0,
                         )?.size;
                         setPickSize(nextSize ?? null);
-                        setPickerMessage(null);
                       }}
                     >
                       <span
@@ -528,7 +534,6 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
                       aria-pressed={active}
                       onClick={() => {
                         setPickSize(size);
-                        setPickerMessage(null);
                       }}
                     >
                       {sizeLabel(size)}
@@ -538,25 +543,26 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
               </div>
             </fieldset>
 
-            {pickerMessage ? (
-              <p
-                className="mt-3 text-xs text-foreground-muted"
-                role="status"
-                aria-live="polite"
-              >
-                {pickerMessage}
-              </p>
-            ) : null}
-
             <div className="mt-5 flex flex-col gap-2">
-              <button
-                className="flex min-h-10 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-4 text-[0.6rem] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                type="button"
-                disabled={!pickColorName || !pickSize || busy}
-                onClick={confirmPicker}
-              >
-                {busy ? "Aguarde..." : "Favoritar"}
-              </button>
+              {pickedVariantFavorited ? (
+                <button
+                  className="flex min-h-10 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-transparent px-4 text-[0.6rem] uppercase tracking-[0.18em] text-foreground transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  type="button"
+                  disabled={!pickedVariant || busy}
+                  onClick={confirmPicker}
+                >
+                  {busy ? "Aguarde..." : "Remover dos favoritos"}
+                </button>
+              ) : (
+                <button
+                  className="flex min-h-10 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-4 text-[0.6rem] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  type="button"
+                  disabled={!pickedVariant || busy}
+                  onClick={confirmPicker}
+                >
+                  {busy ? "Aguarde..." : "Favoritar"}
+                </button>
+              )}
               <button
                 className="min-h-9 cursor-pointer rounded-full border-0 bg-transparent px-4 text-[0.6rem] uppercase tracking-[0.18em] text-foreground-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                 type="button"
