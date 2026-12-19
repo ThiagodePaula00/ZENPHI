@@ -9,6 +9,7 @@ import { CartModule } from './cart/cart.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { databaseOptions } from './config/typeorm.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
+import { HomeModule } from './home/home.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { UploadsModule } from './uploads/uploads.module.js';
     CartModule,
     FavoritesModule,
     UploadsModule,
+    HomeModule,
   ],
   controllers: [AppController],
   providers: [AppService],

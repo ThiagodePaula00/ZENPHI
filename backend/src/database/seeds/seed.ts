@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { access, chmod, mkdir } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import sharp from 'sharp';
 import type { DataSource, QueryRunner } from 'typeorm';
 
 import dataSource from '../../config/typeorm.js';
@@ -31,7 +36,76 @@ type SeedProduct = {
   variants: SeedVariant[];
 };
 
-const IMAGE_DIR = '/images/productImages';
+const IMAGE_DIR = 'seed';
+// Template images are not stored in the project. An optional external folder
+// can be mounted/configured through SEED_ASSET_DIR.
+const SEED_ASSET_DIR = process.env.SEED_ASSET_DIR
+  ? resolve(process.env.SEED_ASSET_DIR)
+  : null;
+const ASSET_SUBDIRS = ['', 'product-images', 'home-images'];
+const UPLOAD_DIR = resolve(process.env.UPLOAD_DIR ?? './uploads');
+const preparedImages = new Map<string, string>();
+
+// Creates a stable UUID filename from the asset name so the seed can run more
+// than once without leaking duplicate uploads.
+function seedFilename(name: string): string {
+  const hash = createHash('sha256')
+    .update(`zenphi-seed:${name}`)
+    .digest('hex')
+    .slice(0, 32);
+
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}.webp`;
+}
+
+function seedAssetSource(name: string): string | null {
+  if (!SEED_ASSET_DIR) return null;
+
+  for (const subdir of ASSET_SUBDIRS) {
+    const candidate = join(SEED_ASSET_DIR, subdir, name);
+    if (existsSync(candidate)) return candidate;
+  }
+
+  return null;
+}
+
+async function seedImageUrl(urlOrName: string): Promise<string | null> {
+  const name = basename(urlOrName);
+  const cached = preparedImages.get(name);
+
+  if (cached) return cached;
+
+  const filename = seedFilename(name);
+  const target = join(UPLOAD_DIR, filename);
+  const url = `/uploads/${filename}`;
+
+  try {
+    await access(target);
+    preparedImages.set(name, url);
+    return url;
+  } catch {
+    // No pre-existing upload file: try the optional external asset folder.
+  }
+
+  const source = seedAssetSource(name);
+  if (!source) return null;
+
+  await mkdir(UPLOAD_DIR, { recursive: true, mode: 0o750 });
+  await chmod(UPLOAD_DIR, 0o750);
+
+  // Seed images go through the same WebP conversion as admin uploads.
+  await sharp(source, {
+    limitInputPixels: 4096 * 4096,
+    failOn: 'error',
+  })
+    .rotate()
+    .resize({ width: 1920, withoutEnlargement: true })
+    .webp({ quality: 85, alphaQuality: 85 })
+    .toFile(target);
+  await chmod(target, 0o640);
+
+  preparedImages.set(name, url);
+  return url;
+}
 
 const BACKSIDE_IMAGES = [
   `${IMAGE_DIR}/backSideProduct.png`,
@@ -373,8 +447,8 @@ async function upsertProduct(
 ): Promise<string> {
   const rows: { id: string }[] = await queryRunner.query(
     `INSERT INTO "products"
-       ("slug", "name", "description", "category", "price_cents", "compare_at_price_cents", "is_featured", "is_active")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, true)
+       ("slug", "name", "description", "category", "price_cents", "compare_at_price_cents", "is_featured", "is_active", "status")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, true, 'active')
      ON CONFLICT ("slug") DO UPDATE SET
        "name" = EXCLUDED."name",
        "description" = EXCLUDED."description",
@@ -383,6 +457,7 @@ async function upsertProduct(
        "compare_at_price_cents" = EXCLUDED."compare_at_price_cents",
        "is_featured" = EXCLUDED."is_featured",
        "is_active" = true,
+       "status" = 'active',
        "updated_at" = now()
      RETURNING "id"`,
     [
@@ -434,6 +509,105 @@ async function upsertVariant(
   );
 
   return rows[0].id;
+}
+
+async function seedHomeContent(queryRunner: QueryRunner): Promise<void> {
+  const [counts] = await queryRunner.query(
+    `SELECT (
+       (SELECT count(*) FROM "home_hero_slides") +
+       (SELECT count(*) FROM "home_banners") +
+       (SELECT count(*) FROM "home_showcase_items") +
+       (SELECT count(*) FROM "home_favorite_products")
+     )::int AS total`,
+  );
+
+  // Never overwrite Home content that the admin already configured.
+  if (counts.total > 0) return;
+
+  // Home defaults need their images; without external assets, keep the
+  // storefront fallback (which no longer depends on template files).
+  if (!SEED_ASSET_DIR) return;
+
+  const hero = [
+    ['hero-1.avif', 'Título 1'],
+    ['hero-2.avif', 'Título 2'],
+    ['hero-3.webp', 'Título 3'],
+    ['hero-4.webp', 'Título 4'],
+    ['hero-5.avif', 'Título 5'],
+  ];
+
+  for (const [position, [file, title]] of hero.entries()) {
+    const imageUrl = await seedImageUrl(file);
+    if (!imageUrl) continue;
+
+    await queryRunner.query(
+      `INSERT INTO "home_hero_slides" ("image_url", "title", "alt", "is_active", "position")
+       VALUES ($1, $2, '', true, $3)`,
+      [imageUrl, title, position],
+    );
+  }
+
+  const banners = [
+    ['horizontalSection1.jpg', 'horizontalSectionMobile1.jpg', 'Banner promocional 1'],
+    ['horizontalSection2.jpg', 'horizontalSectionMobile2.jpg', 'Banner promocional 2'],
+    ['horizontalSection3.jpg', 'horizontalSectionMobile3.jpg', 'Banner promocional 3'],
+  ];
+
+  for (const [position, [desktop, mobile, alt]] of banners.entries()) {
+    const desktopUrl = await seedImageUrl(desktop);
+    if (!desktopUrl) continue;
+
+    await queryRunner.query(
+      `INSERT INTO "home_banners" ("desktop_url", "mobile_url", "alt", "is_active", "position")
+       VALUES ($1, $2, $3, true, $4)`,
+      [desktopUrl, await seedImageUrl(mobile), alt, position],
+    );
+  }
+
+  const showcase = [
+    ['camiseta-basica-preta', 'showcase-02.png'],
+    ['calca-cargo-preta', 'showcase-04.png'],
+    ['camiseta-oversized-off-white', 'showcase-01.png'],
+    ['jaqueta-jeans-azul', 'showcase-03.png'],
+    ['bone-zenphi', 'showcase-05.png'],
+  ];
+
+  for (const [position, [slug, file]] of showcase.entries()) {
+    const imageUrl = await seedImageUrl(file);
+    if (!imageUrl) continue;
+
+    const [product] = await queryRunner.query(
+      `SELECT "id" FROM "products" WHERE "slug" = $1`,
+      [slug],
+    );
+    if (!product) continue;
+
+    await queryRunner.query(
+      `INSERT INTO "home_showcase_items" ("product_id", "image_url", "link_url", "is_active", "position")
+       VALUES ($1, $2, $3, true, $4)`,
+      [product.id, imageUrl, `/produto/${slug}`, position],
+    );
+  }
+
+  const favorites = [
+    'camiseta-basica-preta',
+    'calca-cargo-preta',
+    'camiseta-oversized-off-white',
+  ];
+
+  for (const [position, slug] of favorites.entries()) {
+    const [product] = await queryRunner.query(
+      `SELECT "id" FROM "products" WHERE "slug" = $1`,
+      [slug],
+    );
+    if (!product) continue;
+
+    await queryRunner.query(
+      `INSERT INTO "home_favorite_products" ("product_id", "is_active", "position")
+       VALUES ($1, true, $2)`,
+      [product.id, position],
+    );
+  }
 }
 
 async function upsertImage(
@@ -507,7 +681,7 @@ export async function runSeed(dataSourceRef: DataSource): Promise<void> {
         alt.includes(normalizeText(variant.colorName)),
       );
       const defaultColor = (colorMatch ?? product.variants[0]).colorName;
-      const images: SeedImage[] =
+      const sourceImages: SeedImage[] =
         product.colorImages ??
         (() => {
           if (!product.imageUrl || !product.imageAlt) {
@@ -528,32 +702,43 @@ export async function runSeed(dataSourceRef: DataSource): Promise<void> {
           ];
         })();
 
-      for (const [offset, item] of images.entries()) {
-        const imageVariantId = variantIdByColor.get(item.colorName);
+      const images: SeedImage[] = [];
 
-        if (!imageVariantId) {
-          throw new Error(
-            `imagem da cor "${item.colorName}" sem variante no produto "${product.slug}"`,
+      for (const item of sourceImages) {
+        const url = await seedImageUrl(item.url);
+        if (url) images.push({ ...item, url });
+      }
+
+      if (images.length > 0) {
+        for (const [offset, item] of images.entries()) {
+          const imageVariantId = variantIdByColor.get(item.colorName);
+
+          if (!imageVariantId) {
+            throw new Error(
+              `imagem da cor "${item.colorName}" sem variante no produto "${product.slug}"`,
+            );
+          }
+
+          await upsertImage(
+            queryRunner,
+            productId,
+            imageVariantId,
+            item.url,
+            item.alt,
+            offset,
           );
         }
 
-        await upsertImage(
-          queryRunner,
-          productId,
-          imageVariantId,
-          item.url,
-          item.alt,
-          offset,
+        // Remove stale product images that are no longer included in the seed.
+        await queryRunner.query(
+          `DELETE FROM "product_images"
+           WHERE "product_id" = $1 AND "url" <> ALL($2::text[])`,
+          [productId, images.map((item) => item.url)],
         );
       }
-
-      // Remove stale product images that are no longer included in the seed.
-      await queryRunner.query(
-        `DELETE FROM "product_images"
-         WHERE "product_id" = $1 AND "url" <> ALL($2::text[])`,
-        [productId, images.map((item) => item.url)],
-      );
     }
+
+    await seedHomeContent(queryRunner);
 
     const [{ products: productCount }] = await queryRunner.query(
       `SELECT count(*)::int AS products FROM "products"`,

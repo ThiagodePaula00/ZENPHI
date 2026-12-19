@@ -4,6 +4,10 @@ import { DataSource } from 'typeorm';
 import { CartItem } from '../database/entities/cart-item.entity.js';
 import { Cart } from '../database/entities/cart.entity.js';
 import { Favorite } from '../database/entities/favorite.entity.js';
+import { HomeBanner } from '../database/entities/home-banner.entity.js';
+import { HomeFavoriteProduct } from '../database/entities/home-favorite-product.entity.js';
+import { HomeHeroSlide } from '../database/entities/home-hero-slide.entity.js';
+import { HomeShowcaseItem } from '../database/entities/home-showcase-item.entity.js';
 import { Product } from '../database/entities/product.entity.js';
 import { ProductImage } from '../database/entities/product-image.entity.js';
 import { ProductVariant } from '../database/entities/product-variant.entity.js';
@@ -19,6 +23,10 @@ export const entities = [
   Cart,
   CartItem,
   Favorite,
+  HomeHeroSlide,
+  HomeBanner,
+  HomeShowcaseItem,
+  HomeFavoriteProduct,
 ];
 
 const migrations = [
