@@ -7,6 +7,9 @@ export type PublicUser = {
   email: string;
   name: string;
   role: "user" | "admin";
+  emailVerified: boolean;
+  pendingEmail: string | null;
+  deletionScheduledFor: string | null;
 };
 
 export type AuthState = {
@@ -137,6 +140,24 @@ export function bootstrapAuth(): Promise<boolean> {
   }
 
   return bootstrapInFlight;
+}
+
+/** Reloads the current user (verification, pending email, deletion state). */
+export async function refreshCurrentUser(): Promise<PublicUser | null> {
+  if (!accessToken) return null;
+
+  try {
+    const user = await apiFetch<PublicUser>("/auth/me");
+
+    if (user && typeof user.id === "string" && accessToken) {
+      setAuthenticated(accessToken, user);
+      return user;
+    }
+  } catch {
+    // Keep the current state when the refresh fails.
+  }
+
+  return null;
 }
 
 /** Fetches the API through the Next proxy. Renews the access token once on 401. */
@@ -282,59 +303,66 @@ export async function changePassword(
 export async function changeEmail(
   email: string,
   password: string,
-): Promise<PublicUser> {
-  const send = () =>
-    fetch("/api/auth/email", {
-      method: "PATCH",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        authorization: `Bearer ${accessToken ?? ""}`,
-      },
-      body: JSON.stringify({ email, password }),
-    });
+): Promise<string> {
+  const data = await apiFetch<{ message?: string }>("/auth/email", {
+    method: "PATCH",
+    body: { email, password },
+  });
 
-  let response: Response;
+  await refreshCurrentUser();
 
-  try {
-    response = await send();
-
-    if (response.status === 401) {
-      const renewed = await refreshAccess();
-
-      if (renewed) response = await send();
-    }
-  } catch {
-    throw new ApiError("Não foi possível conectar. Tente novamente.", 0);
-  }
-
-  const data: unknown = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new ApiError(
-      messageFrom(data, "Não foi possível trocar o e-mail."),
-      response.status,
-    );
-  }
-
-  const payload = data as { accessToken?: string; user?: PublicUser };
-
-  if (payload.accessToken && payload.user) {
-    setAuthenticated(payload.accessToken, payload.user);
-    return payload.user;
-  }
-
-  throw new ApiError("Não foi possível trocar o e-mail.", 0);
+  return (
+    data?.message ??
+    "Enviamos um link de confirmação para o novo e-mail e um aviso para o endereço atual."
+  );
 }
 
-export async function deleteAccount(password: string): Promise<void> {
-  await apiFetch<void>("/auth/account", {
-    method: "DELETE",
+export async function cancelPendingEmailChange(): Promise<string> {
+  const data = await apiFetch<{ message?: string }>("/auth/email/cancel", {
+    method: "POST",
+    body: {},
+  });
+
+  await refreshCurrentUser();
+
+  return data?.message ?? "Solicitação de troca de e-mail cancelada.";
+}
+
+export async function resendVerification(): Promise<string> {
+  const data = await apiFetch<{ message?: string }>(
+    "/auth/resend-verification",
+    { method: "POST", body: {} },
+  );
+
+  return (
+    data?.message ??
+    "Se o seu e-mail ainda estiver pendente de verificação, enviaremos um novo link."
+  );
+}
+
+export async function requestAccountDeletion(password: string): Promise<string> {
+  const data = await apiFetch<{ message?: string }>("/auth/account/delete", {
+    method: "POST",
     body: { password },
   });
 
-  await logout();
+  await refreshCurrentUser();
+
+  return (
+    data?.message ??
+    "Enviamos um link de confirmação para o seu e-mail. Ele vale por 1 hora."
+  );
+}
+
+export async function cancelAccountDeletion(): Promise<string> {
+  const data = await apiFetch<{ message?: string }>(
+    "/auth/account/delete/cancel",
+    { method: "POST", body: {} },
+  );
+
+  await refreshCurrentUser();
+
+  return data?.message ?? "Exclusão da conta cancelada.";
 }
 
 export async function logout(): Promise<void> {

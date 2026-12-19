@@ -18,6 +18,20 @@ const securityHeaders = [
     : []),
 ];
 
+// Pages that handle e-mail tokens must not be cached or indexed.
+const tokenPages = [
+  "/verificar-email",
+  "/recuperar-senha",
+  "/redefinir-senha",
+  "/confirmar-email",
+  "/confirmar-exclusao",
+];
+
+const noStoreHeaders = [
+  { key: "Cache-Control", value: "no-store" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   async headers() {
@@ -26,6 +40,10 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      ...tokenPages.map((source) => ({
+        source,
+        headers: noStoreHeaders,
+      })),
     ];
   },
   experimental: {

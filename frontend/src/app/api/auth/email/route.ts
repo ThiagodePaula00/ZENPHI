@@ -1,11 +1,7 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { callBackend, errorMessage } from "../../../../lib/server/auth";
-import {
-  authError,
-  isAuthPayload,
-  withRefreshCookie,
-} from "../_shared";
+import { authError } from "../_shared";
 
 export async function PATCH(request: NextRequest) {
   const authorization = request.headers.get("authorization");
@@ -35,13 +31,22 @@ export async function PATCH(request: NextRequest) {
     authorization,
   });
 
-  if (!result.ok || !isAuthPayload(result.data)) {
+  if (!result.ok) {
     return authError(
       errorMessage(result.data, "Não foi possível trocar o e-mail."),
-      result.ok ? 502 : result.status,
+      result.status,
       result.retryAfter,
     );
   }
 
-  return withRefreshCookie(result.data);
+  const data =
+    result.data && typeof result.data === "object"
+      ? (result.data as { message?: unknown })
+      : null;
+  const message =
+    typeof data?.message === "string"
+      ? data.message
+      : "Enviamos um link de confirmação para o novo e-mail e um aviso para o endereço atual.";
+
+  return NextResponse.json({ message }, { status: 202 });
 }

@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 
 import {
+  FRONTEND_URL,
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
+  callBackend,
+  errorMessage,
 } from "../../../lib/server/auth";
 
 export type AuthPayload = {
@@ -68,4 +71,45 @@ export function isAuthPayload(data: unknown): data is AuthPayload {
     typeof value.user === "object" &&
     value.user !== null
   );
+}
+
+/** Token sent in the JSON body (never in the URL query or server logs). */
+export function isValidToken(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 20 && value.length <= 200;
+}
+
+/**
+ * Forwards a token-based auth action to the backend. The response carries a
+ * generic message; tokens and session credentials never come back from it.
+ */
+export async function forwardAuthAction(
+  request: Request,
+  path: string,
+  body: Record<string, unknown>,
+  fallbackError: string,
+  successMessage: string,
+  successStatus = 200,
+): Promise<NextResponse> {
+  const result = await callBackend(path, {
+    method: "POST",
+    body,
+    origin: request.headers.get("origin") ?? FRONTEND_URL,
+  });
+
+  if (!result.ok) {
+    return authError(
+      errorMessage(result.data, fallbackError),
+      result.status,
+      result.retryAfter,
+    );
+  }
+
+  const data =
+    result.data && typeof result.data === "object"
+      ? (result.data as { message?: unknown })
+      : null;
+  const message =
+    typeof data?.message === "string" ? data.message : successMessage;
+
+  return NextResponse.json({ message }, { status: successStatus });
 }

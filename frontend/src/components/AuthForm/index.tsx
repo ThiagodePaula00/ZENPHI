@@ -146,6 +146,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(false);
   const [invalidFields, setInvalidFields] = useState<Set<AuthField>>(
     () => new Set(),
   );
@@ -163,10 +164,10 @@ export default function AuthForm({ mode }: AuthFormProps) {
   }
 
   useEffect(() => {
-    if (status === "authenticated" && user) {
+    if (status === "authenticated" && user && !notice) {
       router.replace(next);
     }
-  }, [status, user, next, router]);
+  }, [status, user, next, router, notice]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -199,11 +200,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
     try {
       if (isRegister) {
         await register(name.trim(), email.trim(), password);
+        setNotice(true);
       } else {
         await login(email.trim(), password);
+        router.replace(next);
       }
-
-      router.replace(next);
     } catch (caught) {
       notifyError(
         caught instanceof ApiError
@@ -221,6 +222,24 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const otherHref = isRegister
     ? `/entrar${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`
     : `/criar-conta${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`;
+
+  if (notice) {
+    return (
+      <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-5 text-center">
+        <p className="text-sm leading-relaxed">
+          Conta criada. Enviamos um link de verificação para o seu e-mail. Você
+          já pode usar a conta e entrar quando quiser.
+        </p>
+        <button
+          className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+          type="button"
+          onClick={() => router.replace(next)}
+        >
+          Continuar
+        </button>
+      </div>
+    );
+  }
 
   return (
     <form
@@ -321,6 +340,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
             Confirmar senha
           </label>
         </div>
+      ) : null}
+
+      {!isRegister ? (
+        <p className="-mt-2 text-right text-xs">
+          <Link
+            className="text-foreground-muted underline underline-offset-4 transition-colors hover:text-foreground"
+            href="/recuperar-senha"
+          >
+            Esqueci minha senha
+          </Link>
+        </p>
       ) : null}
 
       <button

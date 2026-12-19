@@ -9,14 +9,17 @@ import {
   IconUser,
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import {
   ApiError,
+  cancelAccountDeletion,
+  cancelPendingEmailChange,
   changeEmail,
   changePassword,
-  deleteAccount,
   logout,
+  requestAccountDeletion,
+  resendVerification,
   useAuth,
 } from "../../lib/auth";
 import { notifyError, notifySuccess } from "../../lib/toast";
@@ -53,6 +56,17 @@ function passwordIssue(password: string): string | null {
 
 function errorText(caught: unknown, fallback: string): string {
   return caught instanceof ApiError ? caught.message : fallback;
+}
+
+function formatScheduledDate(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "long",
+    timeStyle: "short",
+  }).format(date);
 }
 
 function OrdersPanel() {
@@ -93,9 +107,23 @@ export function AccountDetails() {
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteAccepted, setDeleteAccepted] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [emailCancelBusy, setEmailCancelBusy] = useState(false);
   const [invalidFields, setInvalidFields] = useState<Set<AccountField>>(
     () => new Set(),
   );
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+
+    const timer = window.setInterval(() => {
+      setResendCooldown((current) => (current <= 1 ? 0 : current - 1));
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   if (!user) return null;
 
@@ -144,15 +172,71 @@ export function AccountDetails() {
     setEmailBusy(true);
 
     try {
-      await changeEmail(nextEmail, emailPassword);
+      const message = await changeEmail(nextEmail, emailPassword);
       setEmail("");
       setEmailPassword("");
-      notifySuccess("E-mail atualizado.");
+      notifySuccess(message);
     } catch (caught) {
       notifyError(errorText(caught, "Não foi possível trocar o e-mail."));
       setInvalidFields(new Set(["email", "emailPassword"]));
     } finally {
       setEmailBusy(false);
+    }
+  }
+
+  async function cancelEmailChange() {
+    if (emailCancelBusy) return;
+
+    setEmailCancelBusy(true);
+
+    try {
+      const message = await cancelPendingEmailChange();
+      setEmail("");
+      setEmailPassword("");
+      notifySuccess(message);
+    } catch (caught) {
+      notifyError(
+        errorText(caught, "Não foi possível cancelar a troca de e-mail."),
+      );
+    } finally {
+      setEmailCancelBusy(false);
+    }
+  }
+
+  async function resendEmailVerification() {
+    if (resendBusy || resendCooldown > 0) return;
+
+    setResendBusy(true);
+
+    try {
+      const message = await resendVerification();
+      notifySuccess(message);
+      setResendCooldown(60);
+    } catch (caught) {
+      notifyError(errorText(caught, "Não foi possível enviar o link."));
+
+      if (caught instanceof ApiError && caught.status === 429) {
+        setResendCooldown(60);
+      }
+    } finally {
+      setResendBusy(false);
+    }
+  }
+
+  async function cancelDeletion() {
+    if (cancelBusy) return;
+
+    setCancelBusy(true);
+
+    try {
+      const message = await cancelAccountDeletion();
+      notifySuccess(message);
+    } catch (caught) {
+      notifyError(
+        errorText(caught, "Não foi possível cancelar a exclusão."),
+      );
+    } finally {
+      setCancelBusy(false);
     }
   }
 
@@ -222,11 +306,14 @@ export function AccountDetails() {
     setDeleteBusy(true);
 
     try {
-      await deleteAccount(deletePassword);
-      router.replace("/");
+      const message = await requestAccountDeletion(deletePassword);
+      setDeletePassword("");
+      setDeleteAccepted(false);
+      notifySuccess(message);
     } catch (caught) {
-      notifyError(errorText(caught, "Não foi possível excluir a conta."));
+      notifyError(errorText(caught, "Não foi possível solicitar a exclusão."));
       setInvalidFields(new Set(["deletePassword"]));
+    } finally {
       setDeleteBusy(false);
     }
   }
@@ -279,6 +366,46 @@ export function AccountDetails() {
         )}
       </div>
 
+      {!user.emailVerified ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs">
+          <p className="max-w-xl leading-relaxed">
+            Seu e-mail <strong>{user.email}</strong> ainda não foi verificado.
+            Enviamos um link de confirmação para esse endereço.
+          </p>
+          <button
+            className={outlineButtonClasses}
+            type="button"
+            disabled={resendBusy || resendCooldown > 0}
+            onClick={() => void resendEmailVerification()}
+          >
+            {resendBusy
+              ? "Enviando..."
+              : resendCooldown > 0
+                ? `Reenviar em ${resendCooldown}s`
+                : "Reenviar link"}
+          </button>
+        </div>
+      ) : null}
+
+      {user.deletionScheduledFor ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs">
+          <p className="max-w-xl leading-relaxed">
+            Sua conta está agendada para exclusão em{" "}
+            <strong>{formatScheduledDate(user.deletionScheduledFor)}</strong>.
+            Enquanto isso ela continua acessível. Para manter a conta, cancele
+            antes desse prazo.
+          </p>
+          <button
+            className={outlineButtonClasses}
+            type="button"
+            disabled={cancelBusy}
+            onClick={() => void cancelDeletion()}
+          >
+            {cancelBusy ? "Cancelando..." : "Cancelar exclusão"}
+          </button>
+        </div>
+      ) : null}
+
       <section aria-labelledby="account-email-title">
         <h3
           id="account-email-title"
@@ -289,7 +416,26 @@ export function AccountDetails() {
         </h3>
         <p className="mt-2 text-xs text-foreground-muted">
           Informe o novo e-mail. Para confirmar, digite sua senha atual.
+          Enviaremos um link de confirmação para o novo endereço e um aviso para
+          o atual. O endereço só muda depois da confirmação.
         </p>
+
+        {user.pendingEmail ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 text-xs">
+            <p className="max-w-md leading-relaxed">
+              Confirme o link enviado para <strong>{user.pendingEmail}</strong>.
+              Enquanto não confirmar, seu e-mail atual continua valendo.
+            </p>
+            <button
+              className={outlineButtonClasses}
+              type="button"
+              disabled={emailCancelBusy}
+              onClick={() => void cancelEmailChange()}
+            >
+              {emailCancelBusy ? "Cancelando..." : "Cancelar troca pendente"}
+            </button>
+          </div>
+        ) : null}
 
         <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitEmail} noValidate>
           <div className={styles.field} data-invalid={invalidFields.has("email")}>
@@ -449,10 +595,13 @@ export function AccountDetails() {
           Excluir conta
         </h3>
         <p className="mt-2 max-w-xl text-xs leading-relaxed text-foreground-muted">
-          Esta ação é permanente. A conta, o carrinho e os favoritos serão
-          apagados. Confirme com sua senha atual.
+          A exclusão acontece em duas etapas: confirme sua senha, receba um link
+          por e-mail e confirme o link. A conta fica agendada por 7 dias e pode
+          ser cancelada até lá. Depois do prazo, a conta, o carrinho e os
+          favoritos são apagados. Pedidos em aberto bloqueiam a exclusão.
         </p>
 
+        {user.deletionScheduledFor ? null : (
         <form className="mt-4 flex max-w-md flex-col gap-4" onSubmit={submitDelete} noValidate>
           <div
             className={styles.field}
@@ -486,15 +635,17 @@ export function AccountDetails() {
               checked={deleteAccepted}
               onChange={(event) => setDeleteAccepted(event.target.checked)}
             />
-            Entendo que a exclusão é permanente e não pode ser desfeita.
+            Entendo que a exclusão apaga a conta, o carrinho e os favoritos
+            depois de 7 dias, e que posso cancelar até lá.
           </label>
 
           <div>
             <button className={primaryButtonClasses} type="submit" disabled={deleteBusy}>
-              {deleteBusy ? "Excluindo..." : "Excluir minha conta"}
+              {deleteBusy ? "Enviando..." : "Solicitar exclusão da conta"}
             </button>
           </div>
         </form>
+        )}
       </section>
     </div>
   );
