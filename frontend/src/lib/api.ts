@@ -50,6 +50,16 @@ export type ProductsResponse = {
   limit: number;
 };
 
+export type SearchResponse = ProductsResponse & {
+  color: string | null;
+};
+
+export type SearchParams = {
+  q: string;
+  page?: number;
+  limit?: number;
+};
+
 export type HomeHeroSlide = {
   id: string;
   imageUrl: string;
@@ -166,6 +176,25 @@ export async function getProducts(
   );
 
   if (!data) return { items: [], total: 0, page: 1, limit: params.limit ?? 24 };
+
+  return { ...data, items: data.items.map(withPublicImages) };
+}
+
+export async function getSearch(
+  params: SearchParams,
+): Promise<SearchResponse | null> {
+  const search = new URLSearchParams();
+
+  search.set("q", params.q);
+
+  if (params.page) search.set("page", String(params.page));
+  if (params.limit) search.set("limit", String(params.limit));
+
+  const data = await request<SearchResponse>(
+    `/products/search?${search.toString()}`,
+  );
+
+  if (!data) return null;
 
   return { ...data, items: data.items.map(withPublicImages) };
 }

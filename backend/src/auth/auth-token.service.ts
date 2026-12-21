@@ -127,14 +127,16 @@ export class AuthTokenService {
     token: string,
     type: AuthTokenType,
   ): Promise<ConsumedAuthToken | null> {
-    const rows = (await manager.query(
+    // TypeORM returns [rows, affected] for UPDATE ... RETURNING on Postgres.
+    const result = (await manager.query(
       `UPDATE auth_tokens SET used_at = now()
         WHERE token_hash = $1 AND type = $2 AND used_at IS NULL AND expires_at > now()
         RETURNING id, user_id AS "userId", target_email AS "targetEmail"`,
       [this.hashToken(token), type],
-    )) as ConsumedAuthToken[];
+    )) as ConsumedAuthToken[] | [ConsumedAuthToken[], number];
+    const rows = Array.isArray(result[0]) ? result[0] : result;
 
-    return rows[0] ?? null;
+    return (rows[0] as ConsumedAuthToken | undefined) ?? null;
   }
 
   async invalidateForUser(

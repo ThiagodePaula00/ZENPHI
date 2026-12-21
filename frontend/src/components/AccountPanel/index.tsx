@@ -597,8 +597,9 @@ export function AccountDetails() {
         <p className="mt-2 max-w-xl text-xs leading-relaxed text-foreground-muted">
           A exclusão acontece em duas etapas: confirme sua senha, receba um link
           por e-mail e confirme o link. A conta fica agendada por 7 dias e pode
-          ser cancelada até lá. Depois do prazo, a conta, o carrinho e os
-          favoritos são apagados. Pedidos em aberto bloqueiam a exclusão.
+          ser cancelada até lá pelo link ou entrando na conta. Depois do prazo, a
+          conta, o carrinho e os favoritos são apagados. Pedidos em aberto
+          bloqueiam a exclusão.
         </p>
 
         {user.deletionScheduledFor ? null : (
@@ -636,7 +637,8 @@ export function AccountDetails() {
               onChange={(event) => setDeleteAccepted(event.target.checked)}
             />
             Entendo que a exclusão apaga a conta, o carrinho e os favoritos
-            depois de 7 dias, e que posso cancelar até lá.
+            depois de 7 dias, e que posso cancelar até lá pelo link ou
+            entrando na conta.
           </label>
 
           <div>

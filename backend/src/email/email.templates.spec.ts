@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   accountDeleteConfirmTemplate,
@@ -16,8 +16,17 @@ import {
 } from './email.templates.js';
 
 const LINK = 'http://localhost:3003/verificar-email#token=abc';
+const previousFrontendUrl = process.env.FRONTEND_URL;
 
 describe('email templates', () => {
+  beforeAll(() => {
+    process.env.FRONTEND_URL = 'http://localhost:3003';
+  });
+
+  afterAll(() => {
+    if (previousFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = previousFrontendUrl;
+  });
   it('escapa HTML de nome, e-mail e data dinâmicos', () => {
     const verify = verifyEmailTemplate('<script>alert(1)</script>', LINK);
 
@@ -40,7 +49,7 @@ describe('email templates', () => {
       'http://localhost:3003/confirmar-exclusao#token=abc',
     );
 
-    expect(scheduled.html).not.toContain('<img');
+    expect(scheduled.html).not.toContain('<img src=x>');
     expect(scheduled.html).toContain('&lt;img src=x&gt;');
   });
 
@@ -75,5 +84,13 @@ describe('email templates', () => {
       expect(template.text).toContain('ZENφ');
       expect(template.html.length).toBeGreaterThan(template.text.length);
     }
+  });
+
+  it('usa o logo público como imagem absoluta no cabeçalho', () => {
+    const { html } = welcomeTemplate('Ana');
+
+    expect(html).toContain(
+      '<img src="http://localhost:3003/logo.png" alt="ZENφ"',
+    );
   });
 });

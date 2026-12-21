@@ -147,7 +147,7 @@ export class AccountDeletionService {
     };
   }
 
-  /** Step 2: confirm the deletion and schedule it for 7 days from now. */
+  /** Step 2: confirm the deletion and schedule it for the grace period. */
   async confirmDeletion(
     token: string,
     ip: string,
@@ -283,7 +283,7 @@ export class AccountDeletionService {
     return { scheduledFor: result.scheduledFor.toISOString() };
   }
 
-  /** Cancel with the 7-day token from the e-mail (no login needed). */
+  /** Cancel with the token from the e-mail (no login needed). */
   async cancelDeletionByToken(
     token: string,
     ip: string,
@@ -306,6 +306,17 @@ export class AccountDeletionService {
     await this.finishCancel(result, ip);
 
     return { message: 'Exclusão da conta cancelada.' };
+  }
+
+  /** A successful login during the grace period keeps the account. */
+  async cancelOnLogin(userId: string, ip: string): Promise<void> {
+    const result = await this.dataSource.transaction((manager) =>
+      this.cancelInTransaction(manager, 'session', userId),
+    );
+
+    if (result.outcome === 'invalid') return;
+
+    await this.finishCancel(result, ip);
   }
 
   /** Cancel from the account panel with the current session. */

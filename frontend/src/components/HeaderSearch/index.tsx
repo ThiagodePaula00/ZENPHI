@@ -1,8 +1,22 @@
 "use client";
 
-import { IconSearch, IconX } from "@tabler/icons-react";
+import {
+  IconArrowRight,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import {
+  publicUploadUrl,
+  type ProductListItem,
+  type SearchResponse,
+} from "../../lib/api";
+import { apiFetch } from "../../lib/auth";
+import { formatPrice } from "../../lib/catalog";
 import styles from "./search.module.css";
 import { centerInPanel, prefersReducedMotion } from "./interaction";
 
@@ -15,15 +29,35 @@ type HeaderSearchProps = {
 const DRAG_IN_MS = 260;
 const DRAG_OUT_MS = 240;
 const PANEL_OPEN_MS = 340;
+const SUGGESTION_DEBOUNCE_MS = 180;
+const SUGGESTION_LIMIT = 6;
+const MOBILE_SUGGESTION_LIMIT = 4;
+const RECENT_LIMIT = 4;
+
+/** The API returns `/uploads/...`; browsers load them through the Next proxy. */
+function withPublicImages(product: ProductListItem): ProductListItem {
+  return {
+    ...product,
+    imageUrl: product.imageUrl ? publicUploadUrl(product.imageUrl) : null,
+    images: product.images.map((image) => ({
+      ...image,
+      url: publicUploadUrl(image.url),
+    })),
+  };
+}
 
 export default function HeaderSearch({
   onOpenChange,
   triggerClassName,
   overFeaturedImages = false,
 }: HeaderSearchProps) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [holdIcon, setHoldIcon] = useState(false);
   const [query, setQuery] = useState("");
+  const [panelItems, setPanelItems] = useState<ProductListItem[]>([]);
+  const [panelColor, setPanelColor] = useState<string | null>(null);
+  const [panelLoading, setPanelLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -32,6 +66,8 @@ export default function HeaderSearch({
   const closingFromRef = useRef<{ x: number; y: number } | null>(null);
   const openingRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
+
+  const trimmedQuery = query.trim();
 
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
@@ -45,13 +81,69 @@ export default function HeaderSearch({
     };
   }, []);
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let cancelled = false;
+    const activeQuery = query.trim();
+
+    const load = async () => {
+      setPanelLoading(true);
+
+      try {
+        if (!activeQuery) {
+          const recent = await apiFetch<ProductListItem[]>(
+            `/products/recently-viewed?limit=${RECENT_LIMIT}`,
+          );
+
+          if (cancelled) return;
+
+          setPanelItems(
+            (Array.isArray(recent) ? recent : []).map(withPublicImages),
+          );
+          setPanelColor(null);
+          return;
+        }
+
+        const data = await apiFetch<SearchResponse>(
+          `/products/search?q=${encodeURIComponent(activeQuery)}&limit=${SUGGESTION_LIMIT}`,
+        );
+
+        if (cancelled) return;
+
+        setPanelItems((data?.items ?? []).map(withPublicImages));
+        setPanelColor(data?.color ?? null);
+      } catch {
+        if (cancelled) return;
+
+        setPanelItems([]);
+        setPanelColor(null);
+      } finally {
+        if (!cancelled) setPanelLoading(false);
+      }
+    };
+
+    if (!activeQuery) {
+      void load();
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setTimeout(() => {
+      void load();
+    }, SUGGESTION_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, query]);
+
   const updateOpenState = (open: boolean) => {
     setIsOpen(open);
     onOpenChange(open);
-  };
-
-  const closeIfEmpty = () => {
-    if (!query.trim()) closeSearch();
   };
 
   const closeSearch = () => {
@@ -124,6 +216,13 @@ export default function HeaderSearch({
     };
   };
 
+  const goToResults = () => {
+    if (!trimmedQuery) return;
+
+    closeSearch();
+    router.push(`/busca?q=${encodeURIComponent(trimmedQuery)}`);
+  };
+
   useLayoutEffect(() => {
     const origin = closingFromRef.current;
 
@@ -149,6 +248,16 @@ export default function HeaderSearch({
       { duration: DRAG_OUT_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
   }, [isOpen]);
+
+  const surfaceClasses = overFeaturedImages
+    ? "border-media-contrast/15 bg-media-foreground text-media-contrast"
+    : "border-border bg-background text-foreground";
+  const thumbClasses = overFeaturedImages ? "bg-media-contrast/10" : "bg-foreground/5";
+  const actionClasses = overFeaturedImages
+    ? "border-media-contrast/20 hover:bg-media-contrast/10"
+    : "border-border hover:bg-foreground/5";
+  const showPanel =
+    isOpen && (trimmedQuery.length > 0 || panelItems.length > 0 || panelLoading);
 
   return (
     <>
@@ -189,13 +298,18 @@ export default function HeaderSearch({
         role="search"
         aria-label="Pesquisar produtos"
         aria-hidden={!isOpen}
-        className={`${styles.panel} absolute z-60 flex h-10 items-center rounded-full border px-3 shadow-[0_12px_28px_rgba(0,0,0,0.12)] max-[1100px]:inset-x-[clamp(16px,4vw,48px)] max-[1100px]:top-full max-[1100px]:h-11 max-[1100px]:px-4 max-[1100px]:py-1 min-[1101px]:left-[calc(50%+clamp(12px,3vw,48px))] min-[1101px]:right-[clamp(180px,13vw,260px)] min-[1101px]:top-[calc(clamp(10px,1.6vw,22px)+14px)] ${
-          overFeaturedImages
-            ? "border-media-contrast/15 bg-media-foreground/95 text-media-contrast"
-            : "border-border bg-background/95 text-foreground"
-        }`}
+        className={`${styles.panel} ${surfaceClasses} absolute z-60 flex h-10 items-center rounded-full border px-3 shadow-[0_12px_28px_rgba(0,0,0,0.12)] max-[1100px]:inset-x-[clamp(16px,4vw,48px)] max-[1100px]:top-full max-[1100px]:h-11 max-[1100px]:px-4 max-[1100px]:py-1 min-[1101px]:left-[calc(50%+clamp(12px,3vw,48px))] min-[1101px]:right-[clamp(180px,13vw,260px)] min-[1101px]:top-[calc(clamp(10px,1.6vw,22px)+14px)]`}
         data-open={isOpen}
-        onSubmit={(event) => event.preventDefault()}
+        onSubmit={(event) => {
+          event.preventDefault();
+          goToResults();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            closeSearch();
+          }
+        }}
         onBlur={(event) => {
           if (
             event.relatedTarget instanceof Node &&
@@ -204,7 +318,7 @@ export default function HeaderSearch({
             return;
           }
 
-          closeIfEmpty();
+          closeSearch();
         }}
       >
         <button
@@ -228,7 +342,11 @@ export default function HeaderSearch({
           type="search"
           name="product-search"
           aria-label="Pesquisar produto"
-          placeholder="Pesquisar produto"
+          placeholder="O que você procura?"
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={showPanel}
+          aria-controls="header-search-panel"
           tabIndex={isOpen ? 0 : -1}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -247,6 +365,84 @@ export default function HeaderSearch({
           >
             <IconX size={17} stroke={1.75} aria-hidden="true" />
           </button>
+        ) : null}
+
+        {showPanel ? (
+          <div
+            id="header-search-panel"
+            className={`absolute top-[calc(100%+8px)] right-0 left-0 z-70 rounded-2xl border p-4 text-left tracking-normal shadow-[0_18px_40px_rgba(0,0,0,0.18)] ${surfaceClasses}`}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="text-[0.6rem] uppercase tracking-[0.18em] opacity-60">
+                {trimmedQuery ? "Sugestões" : "Vistos recentemente"}
+              </p>
+              {panelColor ? (
+                <span className="text-[0.58rem] uppercase tracking-[0.14em] opacity-70">
+                  Cor: {panelColor}
+                </span>
+              ) : null}
+            </div>
+
+            {panelLoading && panelItems.length === 0 ? (
+              <p className="py-6 text-center text-xs opacity-60">
+                Buscando produtos...
+              </p>
+            ) : panelItems.length === 0 ? (
+              <p className="py-4 text-center text-xs opacity-70">
+                {trimmedQuery
+                  ? `Nenhum produto encontrado para “${trimmedQuery}”.`
+                  : "Nenhum produto visto recentemente."}
+              </p>
+            ) : (
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
+                {panelItems.map((product, index) => (
+                  <li
+                    key={product.id}
+                    className={`min-w-0 ${index >= MOBILE_SUGGESTION_LIMIT ? "max-sm:hidden" : ""}`}
+                  >
+                    <Link
+                      href={`/produto/${product.slug}`}
+                      className="group/item block min-w-0 text-current no-underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      <span
+                        className={`relative block aspect-square w-full overflow-hidden rounded-lg ${thumbClasses}`}
+                      >
+                        {product.imageUrl ? (
+                          <Image
+                            src={product.imageUrl}
+                            alt={product.imageAlt || product.name}
+                            fill
+                            sizes="(max-width: 640px) 45vw, 140px"
+                            className="object-contain"
+                          />
+                        ) : null}
+                      </span>
+                      <span className="mt-2 block truncate text-[0.62rem] uppercase leading-relaxed tracking-[0.1em] transition-opacity duration-150 group-hover/item:opacity-70">
+                        {product.name}
+                      </span>
+                      <span className="mt-0.5 block text-xs">
+                        {formatPrice(product.priceCents)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {trimmedQuery ? (
+              <button
+                data-no-spring
+                type="button"
+                className={`mt-4 flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border bg-transparent px-3 text-[0.6rem] uppercase tracking-[0.16em] text-current transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 ${actionClasses}`}
+                onClick={goToResults}
+              >
+                <span className="truncate">
+                  Ver resultados para “{trimmedQuery}”
+                </span>
+                <IconArrowRight size={14} aria-hidden="true" className="shrink-0" />
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </form>
     </>

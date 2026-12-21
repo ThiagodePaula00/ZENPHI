@@ -14,11 +14,16 @@ function makeService(overrides: {
   deletion?: Record<string, unknown> | null;
   user?: Record<string, unknown> | null;
   consumed?: Record<string, unknown> | null;
+  currentDeletion?: Record<string, unknown> | null;
 }) {
   const transaction = vi.fn(
     async (cb: (manager: unknown) => Promise<unknown>) =>
       cb({
-        query: vi.fn(async () => []),
+        query: vi.fn(async (sql: string) =>
+          overrides.currentDeletion && sql.includes('FROM account_deletions')
+            ? [overrides.currentDeletion]
+            : [],
+        ),
       }),
   );
   const dataSource = {
@@ -131,6 +136,39 @@ describe('AccountDeletionService', () => {
         error.message === 'Link inválido ou expirado.',
     );
     expect(tokens.recordRejected).toHaveBeenCalled();
+  });
+
+  it('cancela a exclusão agendada quando o usuário entra na conta', async () => {
+    const scheduledFor = new Date(Date.now() + 60_000);
+    const { service, transaction, emailQueue, events } = makeService({
+      currentDeletion: {
+        id: DELETION_ID,
+        userId: USER_ID,
+        status: 'scheduled',
+        scheduledFor,
+      },
+    });
+
+    await service.cancelOnLogin(USER_ID, '127.0.0.1');
+
+    expect(transaction).toHaveBeenCalled();
+    expect(emailQueue.remove).toHaveBeenCalled();
+    expect(events.record).toHaveBeenCalledWith(
+      'deletion_canceled',
+      USER_ID,
+      '127.0.0.1',
+    );
+    expect(emailQueue.enqueue).toHaveBeenCalled();
+  });
+
+  it('não falha ao entrar na conta sem exclusão agendada', async () => {
+    const { service, emailQueue, events } = makeService({});
+
+    await expect(
+      service.cancelOnLogin(USER_ID, '127.0.0.1'),
+    ).resolves.toBeUndefined();
+    expect(emailQueue.enqueue).not.toHaveBeenCalled();
+    expect(events.record).not.toHaveBeenCalled();
   });
 
   it('job de exclusão não apaga antes do prazo', async () => {

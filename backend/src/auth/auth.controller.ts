@@ -51,8 +51,23 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @UseGuards(OriginGuard)
-  login(@Body() dto: LoginDto, @Req() request: Request) {
-    return this.authService.login(dto, request);
+  async login(@Body() dto: LoginDto, @Req() request: Request) {
+    const payload = await this.authService.login(dto, request);
+
+    if (payload.user.deletionScheduledFor) {
+      // Logging in during the grace period cancels the scheduled deletion.
+      await this.accountDeletion.cancelOnLogin(
+        payload.user.id,
+        clientIp(request),
+      );
+
+      return {
+        ...payload,
+        user: { ...payload.user, deletionScheduledFor: null },
+      };
+    }
+
+    return payload;
   }
 
   @Post('refresh')

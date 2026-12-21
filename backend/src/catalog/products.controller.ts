@@ -21,7 +21,9 @@ import {
 import { clientIp } from '../auth/rate-limit.service.js';
 import { ListProductsDto } from './dto/list-products.dto.js';
 import { RecentlyViewedQueryDto } from './dto/recently-viewed.dto.js';
+import { SearchProductsDto } from './dto/search-products.dto.js';
 import { ProductsService } from './products.service.js';
+import { SearchService } from './search.service.js';
 import {
   RecentProductsService,
   generateVisitorId,
@@ -35,11 +37,18 @@ export class ProductsController {
   constructor(
     private readonly productsService: ProductsService,
     private readonly recentProducts: RecentProductsService,
+    private readonly searchService: SearchService,
   ) {}
 
   @Get()
   list(@Query() query: ListProductsDto) {
     return this.productsService.list(query);
+  }
+
+  @Get('search')
+  @Header('Cache-Control', 'private, no-store')
+  search(@Query() query: SearchProductsDto) {
+    return this.searchService.search(query);
   }
 
   @Get('recently-viewed')

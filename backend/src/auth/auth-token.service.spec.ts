@@ -89,7 +89,8 @@ describe('AuthTokenService', () => {
   it('consome token com UPDATE condicional de uso único e expiração', async () => {
     const manager = {
       query: vi.fn(async () => [
-        { id: 'token-id', userId: UUID, targetEmail: 'a@b.com' },
+        [{ id: 'token-id', userId: UUID, targetEmail: 'a@b.com' }],
+        1,
       ]),
     };
     const service = new AuthTokenService({} as never, makeEvents() as never);
@@ -113,5 +114,14 @@ describe('AuthTokenService', () => {
       userId: UUID,
       targetEmail: 'a@b.com',
     });
+  });
+
+  it('retorna null quando o UPDATE condicional não encontra token', async () => {
+    const manager = { query: vi.fn(async () => [[], 0]) };
+    const service = new AuthTokenService({} as never, makeEvents() as never);
+
+    await expect(
+      service.consumeWithManager(manager as never, 'raw-token', 'verify_email'),
+    ).resolves.toBeNull();
   });
 });

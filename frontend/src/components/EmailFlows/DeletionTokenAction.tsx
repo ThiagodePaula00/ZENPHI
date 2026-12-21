@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { logout } from "../../lib/auth";
 import {
   linkButtonClasses,
   postJson,
@@ -40,6 +41,11 @@ export default function DeletionTokenAction() {
             { token },
             "Link inválido ou expirado.",
           );
+
+    if (result.ok && action === "confirm") {
+      // Confirmation ends every session. Clear the local login right away.
+      await logout();
+    }
 
     setState({
       status: result.ok ? "done" : "error",
@@ -90,9 +96,9 @@ export default function DeletionTokenAction() {
         <>
           <p>
             Ao confirmar, sua conta entra em um prazo de 7 dias antes da
-            exclusão definitiva. Você sai da conta agora e pode cancelar pelo
-            link enviado por e-mail até o prazo terminar. Pedidos em aberto
-            bloqueiam a exclusão.
+            exclusão definitiva. Você sai da conta agora. Para manter a conta,
+            cancele pelo link enviado por e-mail ou entre na sua conta durante o
+            prazo. Pedidos em aberto bloqueiam a exclusão.
           </p>
           <button
             className={linkButtonClasses}

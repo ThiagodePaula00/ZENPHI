@@ -2,11 +2,23 @@
 
 import { useEffect, useState } from "react";
 
-import type { ProductListItem } from "../../lib/api";
+import { publicUploadUrl, type ProductListItem } from "../../lib/api";
 import { apiFetch } from "../../lib/auth";
 import ProductGrid from "../ProductGrid";
 
 const SKELETON_ITEMS = [0, 1, 2, 3];
+
+/** The API returns `/uploads/...`; browsers load them through the Next proxy. */
+function withPublicImages(product: ProductListItem): ProductListItem {
+  return {
+    ...product,
+    imageUrl: product.imageUrl ? publicUploadUrl(product.imageUrl) : null,
+    images: product.images.map((image) => ({
+      ...image,
+      url: publicUploadUrl(image.url),
+    })),
+  };
+}
 
 /** Personal "recently viewed" section. Hidden when empty or unavailable. */
 export default function RecentlyViewed({ exclude }: { exclude: string }) {
@@ -20,7 +32,7 @@ export default function RecentlyViewed({ exclude }: { exclude: string }) {
     )
       .then((result) => {
         if (!cancelled) {
-          setItems(Array.isArray(result) ? result : []);
+          setItems(Array.isArray(result) ? result.map(withPublicImages) : []);
         }
       })
       .catch(() => {

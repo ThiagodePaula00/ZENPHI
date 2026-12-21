@@ -11,6 +11,7 @@ import { CategoriesController } from './categories.controller.js';
 import { ProductsController } from './products.controller.js';
 import { ProductsService } from './products.service.js';
 import { RecentProductsService } from './recent-products.service.js';
+import { SearchService } from './search.service.js';
 
 @Module({
   imports: [
@@ -22,6 +23,11 @@ import { RecentProductsService } from './recent-products.service.js';
     CategoriesController,
     AdminProductsController,
   ],
-  providers: [ProductsService, AdminProductsService, RecentProductsService],
+  providers: [
+    ProductsService,
+    AdminProductsService,
+    RecentProductsService,
+    SearchService,
+  ],
 })
 export class CatalogModule {}

@@ -17,9 +17,13 @@ export default function EmailActionPage({
       <div className="w-full max-w-md rounded-xl border border-border bg-background p-8 text-center">
         <Link
           href="/"
-          className="text-[0.68rem] uppercase tracking-[0.22em] no-underline transition-opacity hover:opacity-70"
+          aria-label="ZENϕ, página inicial"
+          className="inline-flex justify-center text-foreground transition-opacity hover:opacity-70"
         >
-          ZENφ
+          <span
+            className="block aspect-854/369 h-7 bg-current mask-contain mask-center mask-no-repeat mask-[url('/logo.svg')]"
+            aria-hidden="true"
+          />
         </Link>
         <h1 className="mt-6 text-[clamp(1.3rem,4vw,1.9rem)] font-bold uppercase leading-tight tracking-[0.08em]">
           {title}

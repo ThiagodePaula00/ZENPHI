@@ -1,3 +1,5 @@
+import { frontendUrl } from '../config/email.js';
+
 export type EmailTemplate = {
   subject: string;
   html: string;
@@ -23,6 +25,9 @@ function button(label: string, url: string): string {
 }
 
 function layout(paragraphs: string[], footerNote?: string): string {
+  // Absolute PNG URL: e-mail clients do not support SVG or relative paths.
+  const logoUrl = `${frontendUrl()}/logo.png`;
+
   return `<!doctype html>
 <html lang="pt-BR">
   <head>
@@ -32,7 +37,7 @@ function layout(paragraphs: string[], footerNote?: string): string {
   </head>
   <body style="margin:0;padding:24px;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;">
     <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e0;border-radius:12px;padding:32px;">
-      <p style="margin:0 0 24px;font-size:13px;letter-spacing:0.22em;color:#111;">ZENφ</p>
+      <p style="margin:0 0 24px;"><img src="${escapeHtml(logoUrl)}" alt="ZENφ" width="120" height="52" style="display:block;border:0;width:120px;height:auto;" /></p>
       ${paragraphs.join('\n')}
       <hr style="border:0;border-top:1px solid #e4e4e0;margin:24px 0;" />
       <p style="margin:0;font-size:12px;line-height:1.6;color:#777;">${escapeHtml(
@@ -233,7 +238,7 @@ export function accountDeleteConfirmTemplate(
     html: layout([
       paragraph(`Olá, ${escapeHtml(name)}.`),
       paragraph(
-        'Recebemos um pedido para excluir sua conta ZENφ. Se você confirmar, a conta entra em um prazo de 7 dias antes da exclusão definitiva e você pode cancelar até lá. Este link vale por 1 hora.',
+        'Recebemos um pedido para excluir sua conta ZENφ. Se você confirmar, a conta entra em um prazo de 7 dias antes da exclusão definitiva. Para manter a conta, cancele até lá pelo link enviado por e-mail ou entrando na conta. Este link vale por 1 hora.',
       ),
       button('Confirmar exclusão', link),
       paragraph(
@@ -244,7 +249,8 @@ export function accountDeleteConfirmTemplate(
       `Olá, ${name}.`,
       '',
       'Recebemos um pedido para excluir sua conta ZENφ.',
-      'Se você confirmar, a conta entra em um prazo de 7 dias antes da exclusão definitiva e você pode cancelar até lá.',
+      'Se você confirmar, a conta entra em um prazo de 7 dias antes da exclusão definitiva.',
+      'Para manter a conta, cancele até lá pelo link enviado por e-mail ou entrando na conta.',
       'Este link vale por 1 hora:',
       link,
       '',
@@ -268,7 +274,7 @@ export function accountDeletionScheduledTemplate(
         )}</strong>, salvo se você cancelar antes.`,
       ),
       paragraph(
-        'Enquanto isso, sua conta continua acessível. Para cancelar a exclusão, use o botão abaixo:',
+        'Enquanto isso, sua conta continua acessível. Para cancelar a exclusão, use o botão abaixo ou entre na sua conta:',
       ),
       button('Cancelar exclusão', cancelLink),
       paragraph(
@@ -282,7 +288,7 @@ export function accountDeletionScheduledTemplate(
       '',
       `A exclusão da sua conta ZENφ foi confirmada para ${scheduledForLabel}.`,
       'Enquanto isso, sua conta continua acessível.',
-      'Para cancelar a exclusão, acesse:',
+      'Para cancelar a exclusão, entre na sua conta ou acesse:',
       cancelLink,
     ]),
   };
