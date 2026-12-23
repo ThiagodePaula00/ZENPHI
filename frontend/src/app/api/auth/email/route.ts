@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 import { callBackend, errorMessage } from "../../../../lib/server/auth";
-import { authError } from "../_shared";
+import { jsonNoStore } from "../../../../lib/server/http";
+import { authError, readAuthJson } from "../_shared";
 
 export async function PATCH(request: NextRequest) {
   const authorization = request.headers.get("authorization");
@@ -10,17 +11,13 @@ export async function PATCH(request: NextRequest) {
     return authError("Sessão inválida.", 401);
   }
 
-  let body: { email?: unknown; password?: unknown };
+  const parsed = await readAuthJson<{ email?: unknown; password?: unknown }>(
+    request,
+  );
 
-  try {
-    body = (await request.json()) as {
-      email?: unknown;
-      password?: unknown;
-    };
-  } catch {
-    return authError("Requisição inválida.", 400);
-  }
+  if (!parsed.ok) return parsed.response;
 
+  const body = parsed.body;
   const result = await callBackend("/auth/email", {
     method: "PATCH",
     body: {
@@ -48,5 +45,5 @@ export async function PATCH(request: NextRequest) {
       ? data.message
       : "Enviamos um link de confirmação para o novo e-mail e um aviso para o endereço atual.";
 
-  return NextResponse.json({ message }, { status: 202 });
+  return jsonNoStore({ message }, 202);
 }

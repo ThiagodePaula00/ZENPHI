@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { setBagCount } from "./bag";
+import { solveChallengeProof } from "./pow";
 
 export type PublicUser = {
   id: string;
@@ -205,24 +206,48 @@ export async function apiFetch<T>(
   return data as T;
 }
 
+function sendAuth(
+  path: "/api/auth/login" | "/api/auth/register",
+  body: Record<string, unknown>,
+): Promise<Response> {
+  return fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
 async function submitAuth(
   path: "/api/auth/login" | "/api/auth/register",
-  body: unknown,
+  action: "login" | "register",
+  body: Record<string, unknown>,
 ): Promise<PublicUser> {
   let response: Response;
 
   try {
-    response = await fetch(path, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
+    response = await sendAuth(path, body);
   } catch {
     throw new ApiError("Não foi possível conectar. Tente novamente.", 0);
+  }
+
+  // After repeated failures the server asks for a proof of work (428).
+  if (response.status === 428) {
+    try {
+      const proof = await solveChallengeProof(action);
+
+      response = await sendAuth(path, { ...body, ...proof });
+    } catch (error) {
+      throw new ApiError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível concluir a verificação.",
+        0,
+      );
+    }
   }
 
   const data: unknown = await response.json().catch(() => null);
@@ -243,7 +268,7 @@ async function submitAuth(
 }
 
 export function login(email: string, password: string): Promise<PublicUser> {
-  return submitAuth("/api/auth/login", { email, password });
+  return submitAuth("/api/auth/login", "login", { email, password });
 }
 
 export function register(
@@ -251,7 +276,7 @@ export function register(
   email: string,
   password: string,
 ): Promise<PublicUser> {
-  return submitAuth("/api/auth/register", { name, email, password });
+  return submitAuth("/api/auth/register", "register", { name, email, password });
 }
 
 export async function changePassword(

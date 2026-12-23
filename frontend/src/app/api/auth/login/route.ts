@@ -1,19 +1,34 @@
 import { callBackend, errorMessage } from "../../../../lib/server/auth";
-import { authError, isAuthPayload, withRefreshCookie } from "../_shared";
+import {
+  authError,
+  isAuthPayload,
+  readAuthJson,
+  withRefreshCookie,
+} from "../_shared";
+
+type LoginBody = {
+  email?: unknown;
+  password?: unknown;
+  challengeId?: unknown;
+  nonce?: unknown;
+};
 
 export async function POST(request: Request) {
-  let body: { email?: unknown; password?: unknown };
+  const parsed = await readAuthJson<LoginBody>(request);
 
-  try {
-    body = (await request.json()) as { email?: unknown; password?: unknown };
-  } catch {
-    return authError("Requisição inválida.", 400);
-  }
+  if (!parsed.ok) return parsed.response;
 
+  const body = parsed.body;
   const origin = request.headers.get("origin") ?? undefined;
   const result = await callBackend("/auth/login", {
     method: "POST",
-    body: { email: body.email, password: body.password },
+    body: {
+      email: body.email,
+      password: body.password,
+      challengeId:
+        typeof body.challengeId === "string" ? body.challengeId : undefined,
+      nonce: typeof body.nonce === "string" ? body.nonce : undefined,
+    },
     origin,
   });
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
+import { solveChallengeProof } from "../../lib/pow";
 import styles from "../AuthForm/auth-form.module.css";
 import { linkButtonClasses, postJson, textLinkClasses } from "./client";
 
@@ -24,11 +25,21 @@ export default function ForgotPasswordForm() {
     setBusy(true);
 
     try {
-      const result = await postJson(
+      let result = await postJson(
         "/api/auth/forgot-password",
         { email: email.trim() },
         "Não foi possível enviar as instruções.",
       );
+
+      if (!result.ok && result.status === 428) {
+        const proof = await solveChallengeProof("forgot_password");
+
+        result = await postJson(
+          "/api/auth/forgot-password",
+          { email: email.trim(), ...proof },
+          "Não foi possível enviar as instruções.",
+        );
+      }
 
       if (result.ok) {
         setSent(result.message);
@@ -36,6 +47,12 @@ export default function ForgotPasswordForm() {
       } else {
         setError(result.message);
       }
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível concluir a verificação.",
+      );
     } finally {
       setBusy(false);
     }

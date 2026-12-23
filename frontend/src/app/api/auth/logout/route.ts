@@ -14,5 +14,10 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  return clearRefreshCookie(new NextResponse(null, { status: 204 }));
+  return clearRefreshCookie(
+    new NextResponse(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+    }),
+  );
 }

@@ -1,17 +1,11 @@
-import {
-  authError,
-  forwardAuthAction,
-  isValidToken,
-} from "../../../_shared";
+import { authError, forwardAuthAction, isValidToken, readAuthJson } from "../../../_shared";
 
 export async function POST(request: Request) {
-  let body: { token?: unknown };
+  const parsed = await readAuthJson<{ token?: unknown }>(request);
 
-  try {
-    body = (await request.json()) as { token?: unknown };
-  } catch {
-    return authError("Requisição inválida.", 400);
-  }
+  if (!parsed.ok) return parsed.response;
+
+  const body = parsed.body;
 
   if (!isValidToken(body.token)) {
     return authError("Link inválido ou expirado.", 400);

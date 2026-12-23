@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 
+import { BodyTooLargeError, readJsonBody } from "../../../lib/server/body-limit";
+import { callBackend, errorMessage } from "../../../lib/server/auth";
 import {
-  FRONTEND_URL,
-  REFRESH_COOKIE,
-  REFRESH_COOKIE_PATH,
-  callBackend,
-  errorMessage,
-} from "../../../lib/server/auth";
+  invalidBodyResponse,
+  jsonNoStore,
+  tooLargeResponse,
+} from "../../../lib/server/http";
 
 export type AuthPayload = {
   accessToken: string;
@@ -15,12 +15,36 @@ export type AuthPayload = {
   user: { id: string; email: string; name: string; role: "user" | "admin" };
 };
 
+/** Auth route JSON bodies are small; anything above 32 KB is rejected. */
+export const AUTH_BODY_LIMIT = 32 * 1024;
+
+export type AuthJsonResult<T> =
+  | { ok: true; body: T }
+  | { ok: false; response: NextResponse };
+
+export async function readAuthJson<T>(
+  request: Request,
+): Promise<AuthJsonResult<T>> {
+  try {
+    return {
+      ok: true,
+      body: (await readJsonBody(request, AUTH_BODY_LIMIT)) as T,
+    };
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return { ok: false, response: tooLargeResponse() };
+    }
+
+    return { ok: false, response: invalidBodyResponse() };
+  }
+}
+
 export function authError(
   message: string,
   status: number,
   retryAfter: string | null = null,
 ): NextResponse {
-  const response = NextResponse.json({ message }, { status });
+  const response = jsonNoStore({ message }, status);
 
   if (retryAfter) response.headers.set("retry-after", retryAfter);
 
@@ -31,16 +55,18 @@ export function withRefreshCookie(
   payload: AuthPayload,
   status = 200,
 ): NextResponse {
-  const response = NextResponse.json(
+  const response = jsonNoStore(
     { accessToken: payload.accessToken, user: payload.user },
-    { status },
+    status,
   );
 
-  response.cookies.set(REFRESH_COOKIE, payload.refreshToken, {
+  // __Secure- (not __Host-) because the API is served on another host/origin;
+  // Path=/api/auth restricts the cookie to auth routes.
+  response.cookies.set("__Secure-zen_refresh", payload.refreshToken, {
     httpOnly: true,
     secure: true,
     sameSite: "lax",
-    path: REFRESH_COOKIE_PATH,
+    path: "/api/auth",
     expires: new Date(payload.refreshExpiresAt),
   });
 
@@ -48,11 +74,12 @@ export function withRefreshCookie(
 }
 
 export function clearRefreshCookie(response: NextResponse): NextResponse {
-  response.cookies.set(REFRESH_COOKIE, "", {
+  response.headers.set("cache-control", "no-store");
+  response.cookies.set("__Secure-zen_refresh", "", {
     httpOnly: true,
     secure: true,
     sameSite: "lax",
-    path: REFRESH_COOKIE_PATH,
+    path: "/api/auth",
     maxAge: 0,
   });
 
@@ -93,7 +120,7 @@ export async function forwardAuthAction(
   const result = await callBackend(path, {
     method: "POST",
     body,
-    origin: request.headers.get("origin") ?? FRONTEND_URL,
+    origin: request.headers.get("origin") ?? undefined,
   });
 
   if (!result.ok) {
@@ -111,5 +138,5 @@ export async function forwardAuthAction(
   const message =
     typeof data?.message === "string" ? data.message : successMessage;
 
-  return NextResponse.json({ message }, { status: successStatus });
+  return jsonNoStore({ message }, successStatus);
 }

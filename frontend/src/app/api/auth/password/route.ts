@@ -4,6 +4,7 @@ import { callBackend, errorMessage } from "../../../../lib/server/auth";
 import {
   authError,
   isAuthPayload,
+  readAuthJson,
   withRefreshCookie,
 } from "../_shared";
 
@@ -14,17 +15,14 @@ export async function PATCH(request: NextRequest) {
     return authError("Sessão inválida.", 401);
   }
 
-  let body: { currentPassword?: unknown; newPassword?: unknown };
+  const parsed = await readAuthJson<{
+    currentPassword?: unknown;
+    newPassword?: unknown;
+  }>(request);
 
-  try {
-    body = (await request.json()) as {
-      currentPassword?: unknown;
-      newPassword?: unknown;
-    };
-  } catch {
-    return authError("Requisição inválida.", 400);
-  }
+  if (!parsed.ok) return parsed.response;
 
+  const body = parsed.body;
   const result = await callBackend("/auth/password", {
     method: "PATCH",
     body: {
