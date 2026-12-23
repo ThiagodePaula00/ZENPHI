@@ -11,27 +11,27 @@ import type { Request } from 'express';
 
 import type { AuthUser } from '../auth/guards.js';
 import {
+  clientIp,
+  envInt,
+  RateLimitService,
+} from '../common/rate-limit.service.js';
+import {
   configInt,
   DEFAULT_UPLOAD_MAX_CONCURRENT,
-  DEFAULT_UPLOAD_RATE_LIMIT_PER_MINUTE,
 } from './uploads.config.js';
 
-type Entry = { count: number; resetAt: number };
 type AuthenticatedRequest = Request & { user?: AuthUser };
 
+/**
+ * Concurrency semaphore around Sharp processing. It must be acquired before
+ * decoding the image so parallel uploads cannot exhaust CPU/memory.
+ */
 @Injectable()
 export class UploadRateLimiter {
-  private readonly entries = new Map<string, Entry>();
-  private readonly maxPerWindow: number;
   private readonly maxConcurrent: number;
   private active = 0;
 
   constructor(config: ConfigService) {
-    this.maxPerWindow = configInt(
-      config,
-      'UPLOAD_RATE_LIMIT_PER_MINUTE',
-      DEFAULT_UPLOAD_RATE_LIMIT_PER_MINUTE,
-    );
     this.maxConcurrent = configInt(
       config,
       'UPLOAD_MAX_CONCURRENT',
@@ -39,32 +39,16 @@ export class UploadRateLimiter {
     );
   }
 
-  consume(userId: string): void {
-    const now = Date.now();
-    const entry = this.entries.get(userId);
-
-    if (!entry || entry.resetAt <= now) {
-      this.entries.set(userId, { count: 1, resetAt: now + 60_000 });
-      return;
-    }
-
-    if (entry.count >= this.maxPerWindow) {
-      const retryAfter = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
-      throw this.tooMany(
-        'Muitos uploads em pouco tempo. Tente novamente mais tarde.',
-        retryAfter,
-      );
-    }
-
-    entry.count += 1;
-  }
-
-  // Limits concurrent image processing to protect CPU and memory.
   acquire(): () => void {
     if (this.active >= this.maxConcurrent) {
-      throw this.tooMany(
-        'Muitos uploads simultâneos. Tente novamente em instantes.',
-        5,
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'Muitos uploads simultâneos. Tente novamente em instantes.',
+          error: 'Too Many Requests',
+          retryAfter: 5,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
       );
     }
 
@@ -77,32 +61,40 @@ export class UploadRateLimiter {
       this.active = Math.max(0, this.active - 1);
     };
   }
-
-  private tooMany(message: string, retryAfter: number): HttpException {
-    return new HttpException(
-      {
-        statusCode: HttpStatus.TOO_MANY_REQUESTS,
-        message,
-        error: 'Too Many Requests',
-        retryAfter,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
-  }
 }
 
+/**
+ * Upload limits before the file is read: per user (20/min by default) and
+ * per IP (30/min). Fails closed when Redis is unavailable.
+ */
 @Injectable()
 export class UploadRateLimitGuard implements CanActivate {
-  constructor(private readonly limiter: UploadRateLimiter) {}
+  constructor(private readonly rateLimit: RateLimitService) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
 
     if (!request.user) {
       throw new UnauthorizedException('Sessão inválida.');
     }
 
-    this.limiter.consume(request.user.id);
+    const env = process.env;
+
+    await this.rateLimit.enforce([
+      {
+        scope: 'upload-user-min',
+        identifier: request.user.id,
+        limit: envInt(env, 'RL_UPLOAD_USER_LIMIT', 20),
+        windowSeconds: envInt(env, 'RL_UPLOAD_USER_WINDOW_SECONDS', 60),
+      },
+      {
+        scope: 'upload-ip-min',
+        identifier: clientIp(request),
+        limit: envInt(env, 'RL_UPLOAD_IP_LIMIT', 30),
+        windowSeconds: envInt(env, 'RL_UPLOAD_IP_WINDOW_SECONDS', 60),
+      },
+    ]);
+
     return true;
   }
 }

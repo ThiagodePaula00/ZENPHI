@@ -4,53 +4,33 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
-  Logger,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+
+import { sendHttpException } from './http-errors.js';
+import { logEvent } from './logging.js';
+import { requestIdOf } from './request-context.js';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  private readonly logger = new Logger(AllExceptionsFilter.name);
-
   catch(exception: unknown, host: ArgumentsHost): void {
-    const response = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response>();
 
     if (exception instanceof HttpException) {
-      const status = exception.getStatus();
-      const body = exception.getResponse();
-
-      if (typeof body === 'string') {
-        response.status(status).json({
-          statusCode: status,
-          message: body,
-          error: HttpStatus[status] ?? 'Error',
-        });
-
-        return;
-      }
-
-      const { message, error, retryAfter } = body as {
-        message?: string | string[];
-        error?: string;
-        retryAfter?: number;
-      };
-
-      if (status === HttpStatus.TOO_MANY_REQUESTS && typeof retryAfter === 'number') {
-        response.setHeader('Retry-After', String(retryAfter));
-      }
-
-      response.status(status).json({
-        statusCode: status,
-        message: message ?? 'Erro na requisição',
-        error: error ?? (HttpStatus[status] ?? 'Error'),
-      });
-
+      sendHttpException(response, exception);
       return;
     }
 
-    this.logger.error(
-      exception instanceof Error ? exception.stack : String(exception),
-    );
+    // Detailed errors stay on the server, with credentials and e-mails masked.
+    logEvent('error', 'server_error', {
+      request_id: requestIdOf(request),
+      method: request.method,
+      path: request.path,
+      error: exception instanceof Error ? exception.name : 'UnknownError',
+      detail: exception instanceof Error ? exception.stack ?? exception.message : String(exception),
+    });
 
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

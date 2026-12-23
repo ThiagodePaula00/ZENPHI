@@ -1,6 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { RateLimitService } from '../common/rate-limit.service.js';
 import { AuthEmailRateLimiter } from './auth-email-rate-limiter.service.js';
 
 const previousSecret = process.env.JWT_ACCESS_SECRET;
@@ -20,9 +21,10 @@ function makeLimiter(evalResult: [number, number] | Error) {
 
     return evalResult;
   });
-  const limiter = new AuthEmailRateLimiter({
+  const rateLimit = new RateLimitService({
     client: { eval: evalMock },
   } as never);
+  const limiter = new AuthEmailRateLimiter(rateLimit);
 
   return { limiter, evalMock };
 }
@@ -59,8 +61,8 @@ describe('AuthEmailRateLimiter', () => {
       return error.getStatus() === 429 && response.retryAfter === 125;
     });
 
-    const args = evalMock.mock.calls[0] as unknown[];
-    const keys = args.slice(2, 3);
+    const args = evalMock.mock.calls[0] as unknown[] | undefined;
+    const keys = args?.slice(2, 3) ?? [];
 
     expect(keys[0]).toMatch(/^zenphi:v1:rl:resend-user-60s:[a-f0-9]{64}$/);
     expect(String(keys[0])).not.toContain('user-id');
@@ -89,9 +91,9 @@ describe('AuthEmailRateLimiter', () => {
 
     await limiter.enforceTokenAttempts('10.0.0.1', 'raw-token-value');
 
-    const args = evalMock.mock.calls[0] as unknown[];
-    const numKeys = Number(args[1]);
-    const keys = args.slice(2, 2 + numKeys) as string[];
+    const args = evalMock.mock.calls[0] as unknown[] | undefined;
+    const numKeys = Number(args?.[1] ?? 0);
+    const keys = (args?.slice(2, 2 + numKeys) ?? []) as string[];
 
     expect(numKeys).toBe(2);
     expect(keys[0]).toMatch(/^zenphi:v1:rl:token-ip-15m:/);
