@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { BACKEND_URL } from "../../../../lib/server/auth";
+import { BodyTooLargeError, readBodyWithLimit } from "../../../../lib/server/body-limit";
+import { backendUrl } from "../../../../lib/server/auth";
+import { jsonNoStore, tooLargeResponse } from "../../../../lib/server/http";
+
+const BACKEND_BODY_LIMIT = 256 * 1024;
 
 async function proxy(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ): Promise<NextResponse> {
   const { path } = await context.params;
-  const target = `${BACKEND_URL}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
+  const baseUrl = backendUrl();
+  const target = `${baseUrl}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
   const headers = new Headers({ accept: "application/json" });
 
   const authorization = request.headers.get("authorization");
@@ -28,12 +33,22 @@ async function proxy(
 
   const method = request.method;
   const hasBody = !["GET", "HEAD"].includes(method);
+  let body: string | undefined;
+
+  if (hasBody) {
+    try {
+      body = await readBodyWithLimit(request, BACKEND_BODY_LIMIT);
+    } catch (error) {
+      if (error instanceof BodyTooLargeError) return tooLargeResponse();
+      return jsonNoStore({ message: "Requisição inválida." }, 400);
+    }
+  }
 
   try {
     const response = await fetch(target, {
       method,
       headers,
-      body: hasBody ? await request.text() : undefined,
+      body,
       cache: "no-store",
     });
 
@@ -56,9 +71,9 @@ async function proxy(
       headers: responseHeaders,
     });
   } catch {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Serviço indisponível no momento. Tente novamente." },
-      { status: 502 },
+      502,
     );
   }
 }

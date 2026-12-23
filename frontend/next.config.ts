@@ -1,6 +1,52 @@
 import type { NextConfig } from "next";
 
+const isProduction = process.env.NODE_ENV === "production";
+const mediaOrigin = (process.env.NEXT_PUBLIC_MEDIA_ORIGIN ?? "")
+  .trim()
+  .replace(/\/+$/, "");
+
+// Next hydration scripts are inline in the App Router. 'unsafe-inline' for
+// scripts is a documented exception; script-src never allows third parties.
+// Future hardening: nonce or 'strict-dynamic' once routes support nonces.
+const scriptSources = ["'self'", "'unsafe-inline'"];
+const connectSources = ["'self'"];
+
+if (!isProduction) {
+  // Next dev needs eval for hot reload and a WebSocket to the dev server.
+  scriptSources.push("'unsafe-eval'");
+  connectSources.push("ws:", "wss:");
+}
+
+const imgSources = ["'self'", "data:", "blob:"];
+
+if (mediaOrigin) {
+  try {
+    imgSources.push(new URL(mediaOrigin).origin);
+  } catch {
+    // Invalid media origin is ignored at build time.
+  }
+}
+
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src ${scriptSources.join(" ")}`,
+  // Tailwind and Next inject inline styles.
+  "style-src 'self' 'unsafe-inline'",
+  `img-src ${imgSources.join(" ")}`,
+  "font-src 'self'",
+  `connect-src ${connectSources.join(" ")}`,
+  "worker-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  ...(isProduction ? ["upgrade-insecure-requests"] : []),
+].join("; ");
+
 const securityHeaders = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "no-referrer" },
@@ -8,7 +54,7 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
   },
-  ...(process.env.NODE_ENV === "production"
+  ...(isProduction
     ? [
         {
           key: "Strict-Transport-Security",
@@ -27,6 +73,17 @@ const tokenPages = [
   "/confirmar-exclusao",
 ];
 
+const noStorePaths = [
+  ...tokenPages,
+  "/api/auth/:path*",
+  "/api/admin/:path*",
+  "/api/backend/:path*",
+  "/conta",
+  "/carrinho",
+  "/favoritos",
+  "/admin",
+];
+
 const noStoreHeaders = [
   { key: "Cache-Control", value: "no-store" },
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
@@ -34,13 +91,14 @@ const noStoreHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
   async headers() {
     return [
       {
         source: "/:path*",
         headers: securityHeaders,
       },
-      ...tokenPages.map((source) => ({
+      ...noStorePaths.map((source) => ({
         source,
         headers: noStoreHeaders,
       })),

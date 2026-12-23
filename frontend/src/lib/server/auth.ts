@@ -1,12 +1,41 @@
-export const BACKEND_URL =
-  process.env.API_URL_INTERNAL ??
-  process.env.NEXT_PUBLIC_API_URL ??
-  "http://localhost:3002";
+function trimUrl(value: string): string {
+  return value.trim().replace(/\/+$/, "");
+}
 
-export const FRONTEND_URL =
-  process.env.FRONTEND_URL ??
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  "http://localhost:3003";
+/**
+ * Backend base URL. In production a missing variable fails the request
+ * instead of silently falling back to localhost.
+ */
+export function backendUrl(): string {
+  const value =
+    process.env.API_URL_INTERNAL?.trim() ||
+    process.env.NEXT_PUBLIC_API_URL?.trim();
+
+  if (value) return trimUrl(value);
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "API_URL_INTERNAL ou NEXT_PUBLIC_API_URL não definida em produção.",
+    );
+  }
+
+  return "http://localhost:3002";
+}
+
+/** Public site URL. Fails in production instead of using localhost. */
+export function frontendUrl(): string {
+  const value =
+    process.env.FRONTEND_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim();
+
+  if (value) return trimUrl(value);
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("FRONTEND_URL não definida em produção.");
+  }
+
+  return "http://localhost:3003";
+}
 
 export const REFRESH_COOKIE = "__Secure-zen_refresh";
 export const REFRESH_COOKIE_PATH = "/api/auth";
@@ -27,16 +56,20 @@ export async function callBackend(
     authorization?: string;
   },
 ): Promise<BackendResult> {
+  const baseUrl = backendUrl();
+
   try {
     const headers: Record<string, string> = {
       accept: "application/json",
       "content-type": "application/json",
-      origin: init.origin ?? FRONTEND_URL,
     };
 
+    // Only forward the real Origin header. A missing Origin must reach the
+    // backend as missing so OriginGuard can reject the mutation.
+    if (init.origin) headers.origin = init.origin;
     if (init.authorization) headers.authorization = init.authorization;
 
-    const response = await fetch(`${BACKEND_URL}${path}`, {
+    const response = await fetch(`${baseUrl}${path}`, {
       method: init.method,
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

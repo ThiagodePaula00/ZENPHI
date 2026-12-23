@@ -1,16 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
-  BACKEND_URL,
-  FRONTEND_URL,
+  BodyTooLargeError,
+  readBodyWithLimit,
+} from "../../../../lib/server/body-limit";
+import {
+  backendUrl,
   callBackend,
+  frontendUrl,
 } from "../../../../lib/server/auth";
+import { jsonNoStore, tooLargeResponse } from "../../../../lib/server/http";
+
+const HOME_BODY_LIMIT = 100_000;
 
 export async function PUT(request: NextRequest) {
   const authorization = request.headers.get("authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
-    return NextResponse.json({ message: "Sessão inválida." }, { status: 401 });
+    return jsonNoStore({ message: "Sessão inválida." }, 401);
   }
 
   const me = await callBackend("/auth/me", {
@@ -20,45 +27,36 @@ export async function PUT(request: NextRequest) {
   const user = me.data as { role?: unknown } | null;
 
   if (!me.ok || !user) {
-    return NextResponse.json({ message: "Sessão inválida." }, { status: 401 });
+    return jsonNoStore({ message: "Sessão inválida." }, 401);
   }
 
   if (user.role !== "admin") {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Acesso restrito a administradores." },
-      { status: 403 },
+      403,
     );
   }
 
   const origin = request.headers.get("origin");
 
-  if (origin !== FRONTEND_URL) {
-    return NextResponse.json(
-      { message: "Origem não permitida." },
-      { status: 403 },
-    );
+  if (origin !== frontendUrl()) {
+    return jsonNoStore({ message: "Origem não permitida." }, 403);
   }
 
-  const declaredLength = Number(request.headers.get("content-length"));
+  let body: string;
 
-  if (Number.isFinite(declaredLength) && declaredLength > 100_000) {
-    return NextResponse.json(
-      { message: "Conteúdo da Home muito grande." },
-      { status: 413 },
-    );
-  }
+  try {
+    body = await readBodyWithLimit(request, HOME_BODY_LIMIT);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return tooLargeResponse("Conteúdo da Home muito grande.");
+    }
 
-  const body = await request.text();
-
-  if (body.length > 100_000) {
-    return NextResponse.json(
-      { message: "Conteúdo da Home muito grande." },
-      { status: 413 },
-    );
+    return jsonNoStore({ message: "Requisição inválida." }, 400);
   }
 
   try {
-    const response = await fetch(`${BACKEND_URL}/admin/home`, {
+    const response = await fetch(`${backendUrl()}/admin/home`, {
       method: "PUT",
       headers: {
         accept: "application/json",
@@ -71,22 +69,22 @@ export async function PUT(request: NextRequest) {
     });
     const text = await response.text();
 
-    const result = new NextResponse(text || null, {
-      status: response.status,
-      headers: {
-        "content-type": response.headers.get("content-type") ?? "application/json",
-        "cache-control": "no-store",
-      },
-    });
+    const headers: Record<string, string> = {
+      "content-type": response.headers.get("content-type") ?? "application/json",
+      "cache-control": "no-store",
+    };
     const retryAfter = response.headers.get("retry-after");
 
-    if (retryAfter) result.headers.set("retry-after", retryAfter);
+    if (retryAfter) headers["retry-after"] = retryAfter;
 
-    return result;
+    return new NextResponse(text || null, {
+      status: response.status,
+      headers,
+    });
   } catch {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Serviço indisponível no momento. Tente novamente." },
-      { status: 502 },
+      502,
     );
   }
 }

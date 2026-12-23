@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { BACKEND_URL } from "../../../../lib/server/auth";
+import { backendUrl } from "../../../../lib/server/auth";
+import { jsonNoStore } from "../../../../lib/server/http";
 
 const FILENAME_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
@@ -12,22 +13,16 @@ export async function GET(
   const { filename } = await context.params;
 
   if (!FILENAME_PATTERN.test(filename)) {
-    return NextResponse.json(
-      { message: "Imagem não encontrada." },
-      { status: 404 },
-    );
+    return jsonNoStore({ message: "Imagem não encontrada." }, 404);
   }
 
   try {
-    const response = await fetch(`${BACKEND_URL}/uploads/${filename}`, {
+    const response = await fetch(`${backendUrl()}/uploads/${filename}`, {
       cache: "no-store",
     });
 
     if (!response.ok) {
-      return NextResponse.json(
-        { message: "Imagem não encontrada." },
-        { status: 404 },
-      );
+      return jsonNoStore({ message: "Imagem não encontrada." }, 404);
     }
 
     const data = await response.arrayBuffer();
@@ -43,9 +38,9 @@ export async function GET(
       },
     });
   } catch {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Imagem indisponível no momento." },
-      { status: 502 },
+      502,
     );
   }
 }

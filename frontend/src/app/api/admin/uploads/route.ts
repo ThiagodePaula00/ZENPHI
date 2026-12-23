@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
-  BACKEND_URL,
-  FRONTEND_URL,
+  backendUrl,
   callBackend,
+  frontendUrl,
 } from "../../../../lib/server/auth";
+import { jsonNoStore } from "../../../../lib/server/http";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MODES = new Set(["default", "cutout"]);
@@ -13,7 +14,7 @@ export async function POST(request: NextRequest) {
   const authorization = request.headers.get("authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
-    return NextResponse.json({ message: "Sessão inválida." }, { status: 401 });
+    return jsonNoStore({ message: "Sessão inválida." }, 401);
   }
 
   const me = await callBackend("/auth/me", {
@@ -23,40 +24,34 @@ export async function POST(request: NextRequest) {
   const user = me.data as { role?: unknown } | null;
 
   if (!me.ok || !user) {
-    return NextResponse.json({ message: "Sessão inválida." }, { status: 401 });
+    return jsonNoStore({ message: "Sessão inválida." }, 401);
   }
 
   if (user.role !== "admin") {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Acesso restrito a administradores." },
-      { status: 403 },
+      403,
     );
   }
 
   const origin = request.headers.get("origin");
 
-  if (origin !== FRONTEND_URL) {
-    return NextResponse.json(
-      { message: "Origem não permitida." },
-      { status: 403 },
-    );
+  if (origin !== frontendUrl()) {
+    return jsonNoStore({ message: "Origem não permitida." }, 403);
   }
 
   const mode = request.nextUrl.searchParams.get("mode") ?? "default";
 
   if (!MODES.has(mode)) {
-    return NextResponse.json(
-      { message: "Modo de imagem inválido." },
-      { status: 400 },
-    );
+    return jsonNoStore({ message: "Modo de imagem inválido." }, 400);
   }
 
   const declaredLength = Number(request.headers.get("content-length"));
 
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES + 64 * 1024) {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Arquivo muito grande. O limite é 5 MB." },
-      { status: 413 },
+      413,
     );
   }
 
@@ -65,22 +60,19 @@ export async function POST(request: NextRequest) {
   try {
     incoming = await request.formData();
   } catch {
-    return NextResponse.json({ message: "Requisição inválida." }, { status: 400 });
+    return jsonNoStore({ message: "Requisição inválida." }, 400);
   }
 
   const file = incoming.get("file");
 
   if (!(file instanceof File)) {
-    return NextResponse.json(
-      { message: "Envie um arquivo de imagem." },
-      { status: 400 },
-    );
+    return jsonNoStore({ message: "Envie um arquivo de imagem." }, 400);
   }
 
   if (file.size > MAX_BYTES) {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Arquivo muito grande. O limite é 5 MB." },
-      { status: 413 },
+      413,
     );
   }
 
@@ -89,7 +81,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const response = await fetch(
-      `${BACKEND_URL}/admin/uploads?mode=${encodeURIComponent(mode)}`,
+      `${backendUrl()}/admin/uploads?mode=${encodeURIComponent(mode)}`,
       {
         method: "POST",
         headers: {
@@ -113,9 +105,9 @@ export async function POST(request: NextRequest) {
 
     return result;
   } catch {
-    return NextResponse.json(
+    return jsonNoStore(
       { message: "Serviço indisponível no momento. Tente novamente." },
-      { status: 502 },
+      502,
     );
   }
 }
