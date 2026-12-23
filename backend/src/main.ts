@@ -2,17 +2,40 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
+import type { Server } from 'node:http';
 
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import { parseBodyLimit } from './common/body-limit.js';
+import { createHttpRateLimitMiddleware } from './common/http-rate-limit.middleware.js';
+import { createRequestLogMiddleware } from './common/request-log.middleware.js';
+import { envInt, RateLimitService } from './common/rate-limit.service.js';
+import { validateRuntimeConfig } from './config/runtime-config.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  validateRuntimeConfig();
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
 
   // Lets BullMQ workers close their Redis connections on shutdown.
   app.enableShutdownHooks();
   app.disable('x-powered-by');
+
+  const hops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+
+  if (Number.isInteger(hops) && hops > 0) {
+    app.set('trust proxy', hops);
+  }
+
+  const bodyLimit = parseBodyLimit(process.env.REQUEST_BODY_LIMIT);
+
   app.use((_request: Request, response: Response, next: NextFunction) => {
+    // Personalised API responses are never cached unless a route opts in
+    // (public uploads set their own immutable Cache-Control).
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('Vary', 'Origin');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('X-Frame-Options', 'DENY');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -31,24 +54,87 @@ async function bootstrap() {
     next();
   });
 
-  const hops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+  app.use(createRequestLogMiddleware());
 
-  if (Number.isInteger(hops) && hops > 0) {
-    app.set('trust proxy', hops);
-  }
+  // Reject malformed or oversized declared bodies before reading them.
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    const header = request.headers['content-length'];
+
+    if (header !== undefined) {
+      const raw = Array.isArray(header) ? header[0] : header;
+
+      if (!/^\d+$/.test(raw.trim()) || Number(raw) > bodyLimit.bytes) {
+        response.status(413).json({
+          statusCode: 413,
+          message: 'Requisição muito grande.',
+          error: 'Payload Too Large',
+        });
+        return;
+      }
+    }
+
+    next();
+  });
+
+  app.useBodyParser('json', { limit: bodyLimit.bytes });
+  app.useBodyParser('urlencoded', {
+    extended: true,
+    limit: bodyLimit.bytes,
+  });
+
+  // Converts parser errors (oversized chunked body, invalid JSON) to JSON.
+  app.use(
+    (
+      error: unknown,
+      _request: Request,
+      response: Response,
+      next: NextFunction,
+    ) => {
+      const status =
+        typeof error === 'object' && error !== null
+          ? Number((error as { status?: unknown }).status)
+          : 0;
+
+      if (status === 413) {
+        response.status(413).json({
+          statusCode: 413,
+          message: 'Requisição muito grande.',
+          error: 'Payload Too Large',
+        });
+        return;
+      }
+
+      if (status === 400) {
+        response.status(400).json({
+          statusCode: 400,
+          message: 'Requisição inválida.',
+          error: 'Bad Request',
+        });
+        return;
+      }
+
+      next(error);
+    },
+  );
 
   const whitelist = (process.env.CORS_WHITELIST ?? '')
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   app.enableCors({
     origin: whitelist.length > 0 ? whitelist : false,
-    credentials: true,
+    // Auth uses Bearer tokens; the refresh cookie belongs to the Next origin.
+    credentials: false,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     maxAge: 600,
   });
+
+  const rateLimit = app.get(RateLimitService);
+
+  app.use(createHttpRateLimitMiddleware(rateLimit));
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -58,6 +144,18 @@ async function bootstrap() {
   );
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  await app.listen(process.env.PORT ?? 3000);
+  const port = Number(process.env.PORT ?? 3000);
+
+  await app.listen(port);
+
+  const server = app.getHttpServer() as Server;
+
+  server.requestTimeout = envInt(process.env, 'REQUEST_TIMEOUT_MS', 30_000);
+  server.headersTimeout = envInt(process.env, 'HEADERS_TIMEOUT_MS', 10_000);
+  server.keepAliveTimeout = envInt(
+    process.env,
+    'KEEP_ALIVE_TIMEOUT_MS',
+    5_000,
+  );
 }
 await bootstrap();

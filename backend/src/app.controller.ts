@@ -1,12 +1,9 @@
-import { Controller, Get } from '@nestjs/common';
-import { AppService } from './app.service.js';
+import { Controller, Get, HttpCode } from '@nestjs/common';
 
 @Controller()
 export class AppController {
-  constructor(private readonly appService: AppService) {}
-
+  // The root path exposes nothing: health lives at /health/live and /health/ready.
   @Get()
-  getHello(): string {
-    return this.appService.getHello();
-  }
+  @HttpCode(204)
+  root(): void {}
 }
