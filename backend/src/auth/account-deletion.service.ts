@@ -11,6 +11,7 @@ import type { Request } from 'express';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 
+import { envInt } from '../common/rate-limit.service.js';
 import { User } from '../database/entities/user.entity.js';
 import { accountDeletedTemplate, accountDeletionBlockedTemplate } from '../email/email.templates.js';
 import { buildJobId } from '../email/email.jobs.js';
@@ -23,7 +24,6 @@ import { AuthTokenService } from './auth-token.service.js';
 import { AuthService } from './auth.service.js';
 import { DeleteAccountDto } from './dto/auth.dto.js';
 import { OpenOrdersService } from './open-orders.service.js';
-import { authRateLimitKey } from './rate-limit.service.js';
 import { TokenService } from './token.service.js';
 
 const GRACE_DAYS = 7;
@@ -31,6 +31,19 @@ const GENERIC_TOKEN_ERROR = 'Link inválido ou expirado.';
 const BLOCKED_MESSAGE =
   'Não é possível excluir ou manter a exclusão da conta enquanto houver pedidos em aberto.';
 const DELETE_JOB_PREFIX = 'account-delete';
+
+function accountSensitiveRule(userId: string) {
+  return {
+    scope: 'account-sensitive-15m',
+    identifier: userId,
+    limit: envInt(process.env, 'RL_ACCOUNT_SENSITIVE_LIMIT', 10),
+    windowSeconds: envInt(
+      process.env,
+      'RL_ACCOUNT_SENSITIVE_WINDOW_SECONDS',
+      900,
+    ),
+  };
+}
 
 type DeletionRow = {
   id: string;
@@ -78,6 +91,7 @@ export class AccountDeletionService {
         limit: 3,
         windowSeconds: 60 * 60,
       },
+      accountSensitiveRule(userId),
     ]);
 
     const user = await this.dataSource
@@ -86,9 +100,7 @@ export class AccountDeletionService {
 
     if (!user) throw new UnauthorizedException('Sessão inválida.');
 
-    await this.authService.verifyAccountPassword(user, dto.password, [
-      authRateLimitKey('account', userId),
-    ]);
+    await this.authService.verifyAccountPassword(user, dto.password);
 
     if (await this.openOrders.hasOpenOrders(userId)) {
       throw new ConflictException(BLOCKED_MESSAGE);
@@ -357,6 +369,7 @@ export class AccountDeletionService {
         limit: 10,
         windowSeconds: 60 * 60,
       },
+      accountSensitiveRule(user.id),
     ]);
 
     const result = await this.dataSource.transaction((manager) =>

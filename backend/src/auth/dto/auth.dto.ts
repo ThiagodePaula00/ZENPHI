@@ -1,11 +1,22 @@
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
+  IsIn,
   IsOptional,
   IsString,
   Length,
   MaxLength,
+  MinLength,
 } from 'class-validator';
+
+import {
+  CHALLENGE_ACTIONS,
+  type ChallengeAction,
+} from '../challenge.service.js';
+
+const PASSWORD_MAX = 128;
+const CHALLENGE_ID_MAX = 64;
+const NONCE_MAX = 32;
 
 export class RegisterDto {
   @Transform(({ value }: { value: unknown }) =>
@@ -23,8 +34,21 @@ export class RegisterDto {
   email!: string;
 
   @IsString()
-  @Length(1, 200, { message: 'Informe uma senha.' })
+  @MinLength(1, { message: 'Informe uma senha.' })
+  @MaxLength(PASSWORD_MAX, {
+    message: `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`,
+  })
   password!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(CHALLENGE_ID_MAX, { message: 'Verificação inválida.' })
+  challengeId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(NONCE_MAX, { message: 'Verificação inválida.' })
+  nonce?: string;
 }
 
 export class LoginDto {
@@ -36,8 +60,21 @@ export class LoginDto {
   email!: string;
 
   @IsString()
-  @Length(1, 200, { message: 'Informe a senha.' })
+  @MinLength(1, { message: 'Informe a senha.' })
+  @MaxLength(PASSWORD_MAX, {
+    message: `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`,
+  })
   password!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(CHALLENGE_ID_MAX, { message: 'Verificação inválida.' })
+  challengeId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(NONCE_MAX, { message: 'Verificação inválida.' })
+  nonce?: string;
 }
 
 export class RefreshTokenDto {
@@ -48,11 +85,17 @@ export class RefreshTokenDto {
 
 export class ChangePasswordDto {
   @IsString()
-  @Length(1, 200, { message: 'Informe a senha atual.' })
+  @MinLength(1, { message: 'Informe a senha atual.' })
+  @MaxLength(PASSWORD_MAX, {
+    message: `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`,
+  })
   currentPassword!: string;
 
   @IsString()
-  @Length(1, 200, { message: 'Informe a nova senha.' })
+  @MinLength(1, { message: 'Informe a nova senha.' })
+  @MaxLength(PASSWORD_MAX, {
+    message: `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`,
+  })
   newPassword!: string;
 }
 
@@ -65,13 +108,19 @@ export class ChangeEmailDto {
   email!: string;
 
   @IsString()
-  @Length(1, 200, { message: 'Informe sua senha.' })
+  @MinLength(1, { message: 'Informe sua senha.' })
+  @MaxLength(PASSWORD_MAX, {
+    message: `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`,
+  })
   password!: string;
 }
 
 export class DeleteAccountDto {
   @IsString()
-  @Length(1, 200, { message: 'Informe sua senha.' })
+  @MinLength(1, { message: 'Informe sua senha.' })
+  @MaxLength(PASSWORD_MAX, {
+    message: `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`,
+  })
   password!: string;
 }
 
@@ -88,6 +137,16 @@ export class ForgotPasswordDto {
   @IsEmail({}, { message: 'Informe um e-mail válido.' })
   @MaxLength(254, { message: 'E-mail muito longo.' })
   email!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(CHALLENGE_ID_MAX, { message: 'Verificação inválida.' })
+  challengeId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(NONCE_MAX, { message: 'Verificação inválida.' })
+  nonce?: string;
 }
 
 export class ResetPasswordDto {
@@ -96,7 +155,10 @@ export class ResetPasswordDto {
   token!: string;
 
   @IsString()
-  @Length(1, 200, { message: 'Informe a nova senha.' })
+  @MinLength(1, { message: 'Informe a nova senha.' })
+  @MaxLength(PASSWORD_MAX, {
+    message: `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`,
+  })
   newPassword!: string;
 }
 
@@ -105,4 +167,9 @@ export class CancelDeletionDto {
   @IsString()
   @Length(20, 200, { message: 'Link inválido ou expirado.' })
   token?: string;
+}
+
+export class ChallengeDto {
+  @IsIn(CHALLENGE_ACTIONS, { message: 'Ação de verificação inválida.' })
+  action!: ChallengeAction;
 }

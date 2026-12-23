@@ -9,6 +9,7 @@ import { User } from '../database/entities/user.entity.js';
 import { EmailModule } from '../email/email.module.js';
 import { AccountDeletionService } from './account-deletion.service.js';
 import { AdminGuard } from './admin.guard.js';
+import { AuthChallengeService } from './challenge.service.js';
 import { AuthEmailRateLimiter } from './auth-email-rate-limiter.service.js';
 import { AuthEventsService } from './auth-events.service.js';
 import { AuthTokenService } from './auth-token.service.js';
@@ -19,7 +20,6 @@ import { AuthEmailFlowsService } from './email-flows.service.js';
 import { JwtAuthGuard, OptionalJwtAuthGuard, OriginGuard } from './guards.js';
 import { OpenOrdersService } from './open-orders.service.js';
 import { Argon2Service } from './password.js';
-import { AuthRateLimiter } from './rate-limit.service.js';
 import { TokenService } from './token.service.js';
 
 @Module({
@@ -38,12 +38,12 @@ import { TokenService } from './token.service.js';
     AuthService,
     TokenService,
     Argon2Service,
-    AuthRateLimiter,
     JwtAuthGuard,
     OptionalJwtAuthGuard,
     OriginGuard,
     AdminGuard,
     AuthTokenService,
+    AuthChallengeService,
     AuthEmailRateLimiter,
     AuthEventsService,
     OpenOrdersService,
@@ -57,6 +57,7 @@ import { TokenService } from './token.service.js';
     OptionalJwtAuthGuard,
     OriginGuard,
     AdminGuard,
+    AuthEventsService,
     EmailJobsService,
     AccountDeletionService,
     OpenOrdersService,

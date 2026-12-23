@@ -3,9 +3,12 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { createHmac } from 'node:crypto';
 import { DataSource } from 'typeorm';
 
+import { logEvent } from '../common/logging.js';
+
 /**
- * Writes audit events without personal data (user id, event type, hashed IP).
- * Never throws: an audit failure must not break the user flow.
+ * Writes audit events without personal data (user id, event type, hashed IP)
+ * and mirrors them to the structured log. Never throws: an audit failure must
+ * not break the user flow.
  */
 @Injectable()
 export class AuthEventsService {
@@ -18,6 +21,8 @@ export class AuthEventsService {
     userId: string | null,
     ip?: string | null,
   ): Promise<void> {
+    logEvent('info', 'audit_event', { type, userId: userId ?? null });
+
     try {
       const secret = process.env.JWT_ACCESS_SECRET ?? '';
       const ipHash = ip

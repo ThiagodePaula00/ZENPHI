@@ -10,11 +10,18 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 
+import {
+  clientIp,
+  envInt,
+  RateLimitService,
+} from '../common/rate-limit.service.js';
 import { AccountDeletionService } from './account-deletion.service.js';
+import { AuthChallengeService } from './challenge.service.js';
 import { AuthEmailFlowsService } from './email-flows.service.js';
 import { AuthService, type PublicUser } from './auth.service.js';
 import {
   CancelDeletionDto,
+  ChallengeDto,
   ChangeEmailDto,
   ChangePasswordDto,
   DeleteAccountDto,
@@ -31,7 +38,6 @@ import {
   OriginGuard,
   type AuthUser,
 } from './guards.js';
-import { clientIp } from './rate-limit.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -39,7 +45,37 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly emailFlows: AuthEmailFlowsService,
     private readonly accountDeletion: AccountDeletionService,
+    private readonly challenges: AuthChallengeService,
+    private readonly rateLimit: RateLimitService,
   ) {}
+
+  @Post('challenge')
+  @HttpCode(200)
+  @UseGuards(OriginGuard)
+  async createChallenge(@Body() dto: ChallengeDto, @Req() request: Request) {
+    const ip = clientIp(request);
+
+    await this.rateLimit.enforce([
+      {
+        scope: 'challenge-ip-15m',
+        identifier: ip,
+        limit: envInt(process.env, 'RL_CHALLENGE_IP_LIMIT', 30),
+        windowSeconds: envInt(
+          process.env,
+          'RL_CHALLENGE_IP_WINDOW_SECONDS',
+          900,
+        ),
+      },
+      {
+        scope: 'challenge-ip-min',
+        identifier: ip,
+        limit: envInt(process.env, 'RL_CHALLENGE_IP_MINUTE_LIMIT', 10),
+        windowSeconds: 60,
+      },
+    ]);
+
+    return this.challenges.createChallenge(dto.action, ip);
+  }
 
   @Post('register')
   @HttpCode(201)
@@ -73,15 +109,18 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(200)
   @UseGuards(OriginGuard)
-  refresh(@Body() dto: RefreshTokenDto) {
-    return this.authService.refresh(dto.refreshToken);
+  refresh(@Body() dto: RefreshTokenDto, @Req() request: Request) {
+    return this.authService.refresh(dto.refreshToken, clientIp(request));
   }
 
   @Post('logout')
   @HttpCode(204)
   @UseGuards(OriginGuard)
-  async logout(@Body() dto: RefreshTokenDto): Promise<void> {
-    await this.authService.logout(dto.refreshToken);
+  async logout(
+    @Body() dto: RefreshTokenDto,
+    @Req() request: Request,
+  ): Promise<void> {
+    await this.authService.logout(dto.refreshToken, clientIp(request));
   }
 
   @Get('me')

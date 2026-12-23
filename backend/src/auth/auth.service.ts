@@ -9,26 +9,58 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
+import type { Request } from 'express';
 
+import { logEvent, maskEmail } from '../common/logging.js';
+import {
+  clientIp,
+  envInt,
+  progressiveDelaySeconds,
+  RateLimitService,
+} from '../common/rate-limit.service.js';
+import { requestIdOf } from '../common/request-context.js';
 import { RefreshToken } from '../database/entities/refresh-token.entity.js';
 import { User } from '../database/entities/user.entity.js';
 import type { UserRole } from '../database/enums.js';
 import { buildJobId } from '../email/email.jobs.js';
 import { EmailQueue } from '../email/email.queue.js';
+import { AuthChallengeService } from './challenge.service.js';
+import { AuthEventsService } from './auth-events.service.js';
 import { Argon2Service, validatePassword } from './password.js';
 import { toPublicUser, type AuthPayload } from './public-user.js';
-import { AuthRateLimiter, authRateLimitKey, clientIp } from './rate-limit.service.js';
 import { TokenService } from './token.service.js';
 import {
   ChangePasswordDto,
   LoginDto,
   RegisterDto,
 } from './dto/auth.dto.js';
-import type { Request } from 'express';
 
 export type { AuthPayload, PublicUser } from './public-user.js';
 
 const INVALID_CREDENTIALS = 'E-mail ou senha inválidos.';
+const PASSWORD_CHECK_FAILURE_SCOPE = 'sensitive-password-fail';
+
+function authIpLimits(ip: string) {
+  return {
+    scope: 'auth-ip-15m',
+    identifier: ip,
+    limit: envInt(process.env, 'RL_AUTH_IP_LIMIT', 30),
+    windowSeconds: envInt(process.env, 'RL_AUTH_IP_WINDOW_SECONDS', 900),
+  };
+}
+
+function accountSensitiveLimits(userId: string) {
+  return {
+    scope: 'account-sensitive-15m',
+    identifier: userId,
+    limit: envInt(process.env, 'RL_ACCOUNT_SENSITIVE_LIMIT', 10),
+    windowSeconds: envInt(
+      process.env,
+      'RL_ACCOUNT_SENSITIVE_WINDOW_SECONDS',
+      900,
+    ),
+  };
+}
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -44,7 +76,9 @@ export class AuthService implements OnModuleInit {
     private readonly refreshTokens: Repository<RefreshToken>,
     private readonly argon: Argon2Service,
     private readonly tokens: TokenService,
-    private readonly rateLimiter: AuthRateLimiter,
+    private readonly rateLimit: RateLimitService,
+    private readonly challenges: AuthChallengeService,
+    private readonly events: AuthEventsService,
     private readonly emailQueue: EmailQueue,
   ) {}
 
@@ -57,13 +91,51 @@ export class AuthService implements OnModuleInit {
   async register(dto: RegisterDto, request: Request): Promise<AuthPayload> {
     const name = dto.name.trim();
     const email = dto.email.trim().toLowerCase();
-    const keys = [authRateLimitKey('ip', clientIp(request))];
+    const ip = clientIp(request);
 
-    this.rateLimiter.check(keys);
+    // Layer limits run before Argon and any database work. Registrations
+    // count attempts and successes, with a daily global cap.
+    await this.rateLimit.enforce([
+      authIpLimits(ip),
+      {
+        scope: 'register-ip-hour',
+        identifier: ip,
+        limit: envInt(process.env, 'RL_REGISTER_IP_LIMIT', 10),
+        windowSeconds: envInt(
+          process.env,
+          'RL_REGISTER_IP_WINDOW_SECONDS',
+          3600,
+        ),
+      },
+      {
+        scope: 'register-daily',
+        identifier: 'global',
+        limit: envInt(process.env, 'REGISTER_DAILY_CAP', 200),
+        windowSeconds: 24 * 60 * 60,
+      },
+    ]);
+
+    const failureCounts = await this.challenges.failures('register', {
+      email,
+      ip,
+    });
+    const failures = Math.max(failureCounts.account, failureCounts.ip);
+
+    await this.applyProgressiveDelay(failures);
+    await this.challenges.requireChallenge({
+      action: 'register',
+      challengeId: dto.challengeId,
+      nonce: dto.nonce,
+      ip,
+      failures,
+    });
 
     const passwordError = validatePassword(dto.password, { email, name });
 
-    if (passwordError) throw new BadRequestException(passwordError);
+    if (passwordError) {
+      await this.challenges.recordFailure('register', { email, ip });
+      throw new BadRequestException(passwordError);
+    }
 
     const passwordHash = await this.argon.hashPassword(dto.password);
 
@@ -83,6 +155,8 @@ export class AuthService implements OnModuleInit {
           .getOne();
 
         if (existing) {
+          // Documented exception: 409 reveals whether an e-mail exists.
+          // Mitigated by the register IP limits, daily cap and challenge.
           throw new ConflictException('Este e-mail já está cadastrado.');
         }
 
@@ -104,12 +178,14 @@ export class AuthService implements OnModuleInit {
       });
     } catch (error) {
       if (error instanceof ConflictException) {
-        this.rateLimiter.fail(keys);
+        await this.challenges.recordFailure('register', { email, ip });
       }
 
       throw error;
     }
 
+    await this.challenges.clearAccountFailures('register', email);
+    await this.events.record('account_created', created.id, ip);
     await this.enqueueVerification(created.id);
 
     return this.issueSession(created);
@@ -117,36 +193,72 @@ export class AuthService implements OnModuleInit {
 
   async login(dto: LoginDto, request: Request): Promise<AuthPayload> {
     const email = dto.email.trim().toLowerCase();
-    const keys = [
-      authRateLimitKey('ip', clientIp(request)),
-      authRateLimitKey('email', email),
-    ];
+    const ip = clientIp(request);
 
-    // The limit is checked before hashing to stop brute force early.
-    this.rateLimiter.check(keys);
+    // Hard IP limit before Argon; the account counter only delays/challenges.
+    await this.rateLimit.enforce([authIpLimits(ip)]);
+
+    const failureCounts = await this.challenges.failures('login', {
+      email,
+      ip,
+    });
+    const failures = Math.max(failureCounts.account, failureCounts.ip);
+
+    await this.applyProgressiveDelay(failures);
+    await this.challenges.requireChallenge({
+      action: 'login',
+      challengeId: dto.challengeId,
+      nonce: dto.nonce,
+      ip,
+      failures,
+    });
 
     const user = await this.users.findOne({ where: { email } });
     const hashToCheck = user?.passwordHash ?? this.dummyHash;
     const matches = await this.argon.verifyPassword(hashToCheck, dto.password);
 
     if (!user || !matches) {
-      this.rateLimiter.fail(keys);
+      await this.challenges.recordFailure('login', { email, ip });
+      await this.events.record('login_failed', user?.id ?? null, ip);
+      logEvent('warn', 'login_failed', {
+        email: maskEmail(email),
+        ip,
+        request_id: requestIdOf(request),
+      });
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
-    this.rateLimiter.reset(keys);
+    await this.challenges.clearAccountFailures('login', email);
+    await this.events.record('login_success', user.id, ip);
 
     return this.issueSession(user);
   }
 
-  async refresh(refreshToken: string): Promise<AuthPayload> {
+  async refresh(refreshToken: string, ip: string): Promise<AuthPayload> {
     const tokenHash = this.tokens.hashRefreshToken(refreshToken);
+
+    await this.rateLimit.enforce([
+      {
+        scope: 'refresh-ip-min',
+        identifier: ip,
+        limit: envInt(process.env, 'RL_REFRESH_IP_LIMIT', 60),
+        windowSeconds: 60,
+      },
+      {
+        scope: 'refresh-account-min',
+        identifier: tokenHash,
+        limit: envInt(process.env, 'RL_REFRESH_ACCOUNT_LIMIT', 60),
+        windowSeconds: 60,
+      },
+    ]);
+
     const record = await this.refreshTokens.findOne({ where: { tokenHash } });
 
     if (!record) throw new UnauthorizedException('Sessão inválida. Entre novamente.');
 
     if (record.revokedAt) {
       await this.revokeFamily(record.familyId);
+      await this.events.record('refresh_reuse_detected', record.userId, ip);
       throw new UnauthorizedException('Sessão inválida. Entre novamente.');
     }
 
@@ -205,29 +317,50 @@ export class AuthService implements OnModuleInit {
 
     if ('reused' in result) {
       await this.revokeFamily(record.familyId);
+      await this.events.record('refresh_reuse_detected', record.userId, ip);
       throw new UnauthorizedException('Sessão inválida. Entre novamente.');
     }
 
     return result;
   }
 
-  async logout(refreshToken: string): Promise<void> {
+  async logout(refreshToken: string, ip: string): Promise<void> {
     const tokenHash = this.tokens.hashRefreshToken(refreshToken);
+
+    await this.rateLimit.enforce([
+      {
+        scope: 'logout-ip-min',
+        identifier: ip,
+        limit: envInt(process.env, 'RL_LOGOUT_IP_LIMIT', 60),
+        windowSeconds: 60,
+      },
+      {
+        scope: 'logout-account-min',
+        identifier: tokenHash,
+        limit: envInt(process.env, 'RL_LOGOUT_ACCOUNT_LIMIT', 30),
+        windowSeconds: 60,
+      },
+    ]);
+
     const record = await this.refreshTokens.findOne({ where: { tokenHash } });
 
-    if (record) await this.revokeFamily(record.familyId);
+    if (record) {
+      await this.revokeFamily(record.familyId);
+      await this.events.record('logout', record.userId, ip);
+    }
   }
 
   async changePassword(
     userId: string,
     dto: ChangePasswordDto,
   ): Promise<AuthPayload> {
-    const keys = [authRateLimitKey('account', userId)];
+    await this.rateLimit.enforce([accountSensitiveLimits(userId)]);
+
     const user = await this.users.findOne({ where: { id: userId } });
 
     if (!user) throw new UnauthorizedException('Sessão inválida.');
 
-    await this.verifyAccountPassword(user, dto.currentPassword, keys);
+    await this.verifyAccountPassword(user, dto.currentPassword);
 
     const passwordError = validatePassword(dto.newPassword, {
       email: user.email,
@@ -255,6 +388,7 @@ export class AuthService implements OnModuleInit {
       return repo.findOneOrFail({ where: { id: userId } });
     });
 
+    await this.events.record('password_changed', userId);
     await this.enqueueEmailJob('password-changed', { userId }, [
       'email-password-changed',
       userId,
@@ -264,21 +398,29 @@ export class AuthService implements OnModuleInit {
     return this.issueSession(updated);
   }
 
-  async verifyAccountPassword(
-    user: User,
-    password: string,
-    keys: string[],
-  ): Promise<void> {
-    this.rateLimiter.check(keys);
+  async verifyAccountPassword(user: User, password: string): Promise<void> {
+    const failures = await this.rateLimit.failureCount(
+      PASSWORD_CHECK_FAILURE_SCOPE,
+      user.id,
+    );
 
-    const matches = await this.argon.verifyPassword(user.passwordHash, password);
+    await this.applyProgressiveDelay(failures);
+
+    const matches = await this.argon.verifyPassword(
+      user.passwordHash,
+      password,
+    );
 
     if (!matches) {
-      this.rateLimiter.fail(keys);
+      await this.rateLimit.recordFailure(
+        PASSWORD_CHECK_FAILURE_SCOPE,
+        user.id,
+      );
+      await this.events.record('password_check_failed', user.id);
       throw new BadRequestException('Senha atual incorreta.');
     }
 
-    this.rateLimiter.reset(keys);
+    await this.rateLimit.clearFailures(PASSWORD_CHECK_FAILURE_SCOPE, user.id);
   }
 
   /** Invalidates all user sessions (password change or future deletion). */
@@ -291,6 +433,14 @@ export class AuthService implements OnModuleInit {
         .getRepository(User)
         .increment({ id: userId }, 'tokenVersion', 1);
     });
+  }
+
+  async applyProgressiveDelay(failures: number): Promise<void> {
+    const seconds = progressiveDelaySeconds(failures);
+
+    if (seconds <= 0) return;
+
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
   }
 
   private async revokeFamily(familyId: string): Promise<void> {
@@ -372,4 +522,3 @@ export class AuthService implements OnModuleInit {
     };
   }
 }
-

@@ -12,8 +12,10 @@ import { DataSource } from 'typeorm';
 
 import { User } from '../database/entities/user.entity.js';
 import type { UserRole } from '../database/enums.js';
+import { envInt } from '../common/rate-limit.service.js';
 import { buildJobId } from '../email/email.jobs.js';
 import { EmailQueue } from '../email/email.queue.js';
+import { AuthChallengeService } from './challenge.service.js';
 import { AuthEmailRateLimiter } from './auth-email-rate-limiter.service.js';
 import { AuthEventsService } from './auth-events.service.js';
 import { AuthTokenService } from './auth-token.service.js';
@@ -24,9 +26,21 @@ import {
   ResetPasswordDto,
 } from './dto/auth.dto.js';
 import { Argon2Service, validatePassword } from './password.js';
-import { authRateLimitKey } from './rate-limit.service.js';
 
 const GENERIC_TOKEN_ERROR = 'Link inválido ou expirado.';
+
+function accountSensitiveRule(userId: string) {
+  return {
+    scope: 'account-sensitive-15m',
+    identifier: userId,
+    limit: envInt(process.env, 'RL_ACCOUNT_SENSITIVE_LIMIT', 10),
+    windowSeconds: envInt(
+      process.env,
+      'RL_ACCOUNT_SENSITIVE_WINDOW_SECONDS',
+      900,
+    ),
+  };
+}
 const GENERIC_FORGOT_MESSAGE =
   'Se existir uma conta com este e-mail, enviaremos as instruções para redefinir a senha.';
 
@@ -57,6 +71,7 @@ export class AuthEmailFlowsService {
     private readonly authService: AuthService,
     private readonly tokens: AuthTokenService,
     private readonly rateLimiter: AuthEmailRateLimiter,
+    private readonly challenges: AuthChallengeService,
     private readonly events: AuthEventsService,
     private readonly emailQueue: EmailQueue,
   ) {}
@@ -189,6 +204,22 @@ export class AuthEmailFlowsService {
       },
     ]);
 
+    const failureCounts = await this.challenges.failures('forgot_password', {
+      email,
+      ip,
+    });
+    const failures = Math.max(failureCounts.account, failureCounts.ip);
+
+    await this.authService.applyProgressiveDelay(failures);
+    await this.challenges.requireChallenge({
+      action: 'forgot_password',
+      challengeId: dto.challengeId,
+      nonce: dto.nonce,
+      ip,
+      failures,
+    });
+    await this.challenges.recordFailure('forgot_password', { email, ip });
+
     // Same work whether the account exists or not: random bytes + hash.
     const decoy = randomBytes(32).toString('base64url');
     this.tokens.hashToken(decoy);
@@ -314,6 +345,7 @@ export class AuthEmailFlowsService {
         limit: 5,
         windowSeconds: 60 * 60,
       },
+      accountSensitiveRule(userId),
     ]);
 
     const user = await this.dataSource
@@ -322,9 +354,7 @@ export class AuthEmailFlowsService {
 
     if (!user) throw new UnauthorizedException('Sessão inválida.');
 
-    await this.authService.verifyAccountPassword(user, dto.password, [
-      authRateLimitKey('account', userId),
-    ]);
+    await this.authService.verifyAccountPassword(user, dto.password);
 
     const email = dto.email.trim().toLowerCase();
 
@@ -380,6 +410,8 @@ export class AuthEmailFlowsService {
   }
 
   async cancelEmailChange(userId: string): Promise<{ message: string }> {
+    await this.rateLimiter.enforce([accountSensitiveRule(userId)]);
+
     await this.dataSource.transaction(async (manager) => {
       await manager.query(
         `UPDATE users SET pending_email = NULL, updated_at = now() WHERE id = $1`,

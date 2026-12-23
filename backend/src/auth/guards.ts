@@ -126,6 +126,10 @@ export class OptionalJwtAuthGuard implements CanActivate {
   }
 }
 
+function normalizeOrigin(value: string | undefined): string {
+  return (value ?? '').trim().replace(/\/+$/, '');
+}
+
 @Injectable()
 export class OriginGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
@@ -133,8 +137,8 @@ export class OriginGuard implements CanActivate {
 
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return true;
 
-    const frontendUrl = process.env.FRONTEND_URL;
-    const origin = request.headers.origin;
+    const frontendUrl = normalizeOrigin(process.env.FRONTEND_URL);
+    const origin = normalizeOrigin(request.headers.origin);
 
     if (!frontendUrl || !origin || origin !== frontendUrl) {
       throw new ForbiddenException('Origem não permitida.');
