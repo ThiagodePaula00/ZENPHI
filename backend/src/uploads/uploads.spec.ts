@@ -198,6 +198,16 @@ describe('Uploads API', () => {
     expect(response.body.message).toContain('Arquivo muito grande');
   });
 
+  it('FileInterceptor recusa mais de um arquivo no campo file', async () => {
+    const png = await makePng();
+    const response = await request(app.getHttpServer())
+      .post('/admin/uploads')
+      .attach('file', png, 'a.png')
+      .attach('file', png, 'b.png');
+
+    expect(response.status).toBe(400);
+  });
+
   it('rejeita imagem corrompida e dimensões fora do limite com 400', async () => {
     const validPng = await makePng();
     const corrupted = validPng.subarray(0, 60);

@@ -17,6 +17,10 @@ import {
   OriginGuard,
   type AuthUser,
 } from '../auth/guards.js';
+import {
+  UserRateLimit,
+  UserRateLimitGuard,
+} from '../common/user-rate-limit.guard.js';
 import { FavoritesService } from './favorites.service.js';
 
 export class AddFavoriteDto {
@@ -25,7 +29,14 @@ export class AddFavoriteDto {
 }
 
 @Controller('favorites')
-@UseGuards(JwtAuthGuard, OriginGuard)
+@UseGuards(JwtAuthGuard, OriginGuard, UserRateLimitGuard)
+@UserRateLimit({
+  scope: 'favorites-user-min',
+  limitEnv: 'RL_FAVORITES_USER_LIMIT',
+  limit: 120,
+  windowEnv: 'RL_FAVORITES_USER_WINDOW_SECONDS',
+  windowSeconds: 60,
+})
 export class FavoritesController {
   constructor(private readonly favoritesService: FavoritesService) {}
 

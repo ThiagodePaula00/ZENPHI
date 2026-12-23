@@ -12,7 +12,17 @@ import {
 } from '@nestjs/common';
 
 import { AdminGuard } from '../auth/admin.guard.js';
-import { JwtAuthGuard, OriginGuard } from '../auth/guards.js';
+import {
+  CurrentUser,
+  JwtAuthGuard,
+  OriginGuard,
+  type AuthUser,
+} from '../auth/guards.js';
+import { logEvent } from '../common/logging.js';
+import {
+  UserRateLimit,
+  UserRateLimitGuard,
+} from '../common/user-rate-limit.guard.js';
 import { AdminProductsService } from './admin-products.service.js';
 import {
   AdminListProductsDto,
@@ -21,7 +31,14 @@ import {
 } from './dto/admin-products.dto.js';
 
 @Controller('admin/products')
-@UseGuards(JwtAuthGuard, AdminGuard, OriginGuard)
+@UseGuards(JwtAuthGuard, AdminGuard, OriginGuard, UserRateLimitGuard)
+@UserRateLimit({
+  scope: 'admin-user-min',
+  limitEnv: 'RL_ADMIN_USER_LIMIT',
+  limit: 120,
+  windowEnv: 'RL_ADMIN_USER_WINDOW_SECONDS',
+  windowSeconds: 60,
+})
 export class AdminProductsController {
   constructor(private readonly products: AdminProductsService) {}
 
@@ -36,20 +53,38 @@ export class AdminProductsController {
   }
 
   @Post()
-  create(@Body() body: CreateProductDto) {
+  create(@CurrentUser() user: AuthUser, @Body() body: CreateProductDto) {
+    logEvent('info', 'admin_action', {
+      action: 'product.create',
+      userId: user.id,
+    });
     return this.products.create(body);
   }
 
   @Patch(':id')
   update(
+    @CurrentUser() user: AuthUser,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: UpdateProductDto,
   ) {
+    logEvent('info', 'admin_action', {
+      action: 'product.update',
+      userId: user.id,
+      productId: id,
+    });
     return this.products.update(id, body);
   }
 
   @Delete(':id')
-  archive(@Param('id', new ParseUUIDPipe()) id: string) {
+  archive(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    logEvent('info', 'admin_action', {
+      action: 'product.archive',
+      userId: user.id,
+      productId: id,
+    });
     return this.products.archive(id);
   }
 }

@@ -17,11 +17,22 @@ import {
   OriginGuard,
   type AuthUser,
 } from '../auth/guards.js';
+import {
+  UserRateLimit,
+  UserRateLimitGuard,
+} from '../common/user-rate-limit.guard.js';
 import { AddCartItemDto, UpdateCartItemDto } from './cart.dto.js';
 import { CartService } from './cart.service.js';
 
 @Controller('cart')
-@UseGuards(JwtAuthGuard, OriginGuard)
+@UseGuards(JwtAuthGuard, OriginGuard, UserRateLimitGuard)
+@UserRateLimit({
+  scope: 'cart-user-min',
+  limitEnv: 'RL_CART_USER_LIMIT',
+  limit: 120,
+  windowEnv: 'RL_CART_USER_WINDOW_SECONDS',
+  windowSeconds: 60,
+})
 export class CartController {
   constructor(private readonly cartService: CartService) {}
 

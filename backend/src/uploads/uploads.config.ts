@@ -5,7 +5,6 @@ export const DEFAULT_UPLOAD_MAX_WIDTH = 1920;
 export const DEFAULT_UPLOAD_MIN_DIMENSION = 50;
 export const DEFAULT_UPLOAD_MAX_DIMENSION = 4096;
 export const DEFAULT_UPLOAD_WEBP_QUALITY = 85;
-export const DEFAULT_UPLOAD_RATE_LIMIT_PER_MINUTE = 20;
 export const DEFAULT_UPLOAD_MAX_CONCURRENT = 4;
 
 export const ALLOWED_IMAGE_MIMES = new Set([
@@ -53,6 +52,30 @@ export function configInt(
 
   if (!Number.isInteger(value) || value <= 0) {
     throw new Error(`${key} must be a positive integer.`);
+  }
+
+  return value;
+}
+
+/**
+ * Reads UPLOAD_MAX_BYTES synchronously for FileInterceptor limits.
+ * Missing uses the default; an invalid value fails closed at startup.
+ */
+export function uploadMaxBytes(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env.UPLOAD_MAX_BYTES;
+
+  if (raw === undefined || raw.trim() === '') {
+    return DEFAULT_UPLOAD_MAX_BYTES;
+  }
+
+  const value = Number(raw);
+
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(
+      'Variável de ambiente UPLOAD_MAX_BYTES inválida. Use um inteiro positivo em bytes.',
+    );
   }
 
   return value;

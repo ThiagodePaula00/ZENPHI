@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -75,7 +76,7 @@ export class UploadsService {
     }
 
     if (file.buffer.length > this.maxBytes) {
-      throw new BadRequestException('Arquivo muito grande.');
+      throw new PayloadTooLargeException('Arquivo muito grande.');
     }
 
     const release = this.limiter.acquire();
