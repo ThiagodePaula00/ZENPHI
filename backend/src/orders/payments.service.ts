@@ -13,6 +13,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { logEvent } from '../common/logging.js';
+import { EmailQueue } from '../email/email.queue.js';
 import type {
   OrderStatus,
   PaymentMethod,
@@ -20,6 +21,7 @@ import type {
   PaymentStatus,
 } from '../database/enums.js';
 import { OrdersGateway } from './orders.gateway.js';
+import { enqueueOrderEmail } from './order-email.js';
 import {
   PAYMENT_GATEWAY,
   type CardInput,
@@ -52,6 +54,7 @@ type ApplyOutcome =
       providerPaymentId: string;
       amountCents: number;
       userId: string;
+      newlyPaid: boolean;
     };
 
 @Injectable()
@@ -62,6 +65,7 @@ export class PaymentsService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
     private readonly events: OrdersGateway,
+    private readonly emailQueue: EmailQueue,
   ) {}
 
   get providerName(): PaymentProvider {
@@ -224,9 +228,11 @@ export class PaymentsService {
         );
 
         let refundNeeded = false;
+        let newlyPaid = false;
 
         if (input.status === 'succeeded' && nextStatus === 'succeeded') {
           if (order.status === 'pending_payment' || order.status === 'payment_failed') {
+            newlyPaid = true;
             await manager.query(
               `UPDATE orders
                   SET status = 'paid', paid_at = now(), updated_at = now()
@@ -277,6 +283,7 @@ export class PaymentsService {
           providerPaymentId: input.providerPaymentId,
           amountCents: payment.amountCents,
           userId: order.userId,
+          newlyPaid,
         };
       },
     );
@@ -287,6 +294,10 @@ export class PaymentsService {
 
     if (outcome.kind === 'applied') {
       this.events.emitOrderUpdated(input.orderId, outcome.userId);
+
+      if (outcome.newlyPaid) {
+        await enqueueOrderEmail(this.emailQueue, 'order-paid', input.orderId);
+      }
     }
 
     return outcome;

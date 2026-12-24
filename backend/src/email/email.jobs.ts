@@ -17,6 +17,8 @@ export const EMAIL_JOB_NAMES = [
   'account-deletion-canceled',
   'account-deleted',
   'account-deletion-blocked',
+  'order-paid',
+  'order-delivered',
 ] as const;
 
 export type EmailJobName = (typeof EMAIL_JOB_NAMES)[number];
@@ -36,6 +38,8 @@ export const EMAIL_JOB_PAYLOAD_KEYS: Record<EmailJobName, readonly string[]> = {
   'account-deletion-canceled': ['userId'],
   'account-deleted': ['userId'],
   'account-deletion-blocked': ['userId'],
+  'order-paid': ['orderId'],
+  'order-delivered': ['orderId'],
 };
 
 export function isEmailJobName(value: string): value is EmailJobName {

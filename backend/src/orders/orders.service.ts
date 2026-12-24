@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { logEvent } from '../common/logging.js';
+import { EmailQueue } from '../email/email.queue.js';
 import { envInt } from '../common/rate-limit.service.js';
 import type {
   OrderMessageSender,
@@ -43,6 +44,7 @@ import type {
   OrderView,
   PaymentView,
 } from './orders.types.js';
+import { enqueueOrderEmail } from './order-email.js';
 import { PaymentsService } from './payments.service.js';
 
 type OrderOwner = { id: string; email: string; name: string };
@@ -112,6 +114,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     private readonly payments: PaymentsService,
     private readonly locks: OrderLockService,
     private readonly gateway: OrdersGateway,
+    private readonly emailQueue: EmailQueue,
   ) {}
 
   onModuleInit(): void {
@@ -568,13 +571,13 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   async confirmDelivery(userId: string, orderId: string): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    const changed = await this.dataSource.transaction(async (manager) => {
       const [order] = (await manager.query(
         `SELECT status FROM orders WHERE id = $1 AND user_id = $2 FOR UPDATE`,
         [orderId, userId],
       )) as { status: OrderStatus }[];
       if (!order) throw new NotFoundException('Pedido não encontrado.');
-      if (order.status === 'delivered') return;
+      if (order.status === 'delivered') return false;
       if (order.status !== 'shipped') {
         throw new ConflictException('A entrega só pode ser confirmada após o envio.');
       }
@@ -586,9 +589,15 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         `INSERT INTO order_status_events (order_id, status) VALUES ($1, 'delivered')`,
         [orderId],
       );
+
+      return true;
     });
     const reviewTarget = await this.reviewTargetForOrder(orderId);
     this.gateway.emitOrderUpdated(orderId, userId, 'delivered', reviewTarget);
+
+    if (changed) {
+      await enqueueOrderEmail(this.emailQueue, 'order-delivered', orderId);
+    }
   }
 
   async advanceOrder(orderId: string, adminId: string): Promise<void> {
@@ -605,6 +614,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       ? await this.reviewTargetForOrder(orderId)
       : null;
     this.gateway.emitOrderUpdated(orderId, userId, updated?.status, reviewTarget);
+
+    if (updated?.status === 'delivered') {
+      await enqueueOrderEmail(this.emailQueue, 'order-delivered', orderId);
+    }
+
     logEvent('info', 'admin_action', {
       action: 'order.advance',
       userId: adminId,

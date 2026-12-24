@@ -330,6 +330,70 @@ export function accountDeletedTemplate(name: string): EmailTemplate {
   };
 }
 
+export function orderPaidTemplate(
+  name: string,
+  code: string,
+  totalLabel: string,
+  orderLink: string,
+): EmailTemplate {
+  const subject = `Pagamento aprovado · ${code}`;
+  const safeCode = escapeHtml(code);
+  const safeTotal = escapeHtml(totalLabel);
+
+  return {
+    subject,
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        `O pagamento do seu pedido <strong>${safeCode}</strong> foi aprovado. Total: <strong>${safeTotal}</strong>.`,
+      ),
+      paragraph(
+        'Agora é só acompanhar o pedido pela sua conta. Avisaremos quando ele for enviado e entregue.',
+      ),
+      button('Acompanhar pedido', orderLink),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      `O pagamento do seu pedido ${code} foi aprovado.`,
+      `Total: ${totalLabel}.`,
+      'Agora é só acompanhar o pedido pela sua conta.',
+      'Avisaremos quando ele for enviado e entregue:',
+      orderLink,
+    ]),
+  };
+}
+
+export function orderDeliveredTemplate(
+  name: string,
+  code: string,
+  orderLink: string,
+): EmailTemplate {
+  const subject = `Seu pedido foi entregue · ${code}`;
+  const safeCode = escapeHtml(code);
+
+  return {
+    subject,
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        `O pedido <strong>${safeCode}</strong> foi entregue. Obrigado pela compra.`,
+      ),
+      paragraph(
+        'Acesse a página do pedido para confirmar o recebimento e avaliar os produtos.',
+      ),
+      button('Ver pedido', orderLink),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      `O pedido ${code} foi entregue. Obrigado pela compra.`,
+      'Acesse a página do pedido para confirmar o recebimento e avaliar os produtos:',
+      orderLink,
+    ]),
+  };
+}
+
 export function accountDeletionBlockedTemplate(name: string): EmailTemplate {
   return {
     subject: 'Exclusão da conta não foi concluída',
