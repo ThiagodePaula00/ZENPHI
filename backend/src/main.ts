@@ -6,6 +6,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import { uploadMaxBytes } from './uploads/uploads.config.js';
 import { parseBodyLimit } from './common/body-limit.js';
 import { createHttpRateLimitMiddleware } from './common/http-rate-limit.middleware.js';
 import { createRequestLogMiddleware } from './common/request-log.middleware.js';
@@ -63,7 +64,10 @@ async function bootstrap() {
     if (header !== undefined) {
       const raw = Array.isArray(header) ? header[0] : header;
 
-      if (!/^\d+$/.test(raw.trim()) || Number(raw) > bodyLimit.bytes) {
+      const mediaUpload = request.is('multipart/form-data') &&
+        (request.path.startsWith('/product-reviews/') || request.path === '/profile-photo');
+      const limit = mediaUpload ? uploadMaxBytes() * 4 + 64 * 1024 : bodyLimit.bytes;
+      if (!/^\d+$/.test(raw.trim()) || Number(raw) > limit) {
         response.status(413).json({
           statusCode: 413,
           message: 'Requisição muito grande.',
