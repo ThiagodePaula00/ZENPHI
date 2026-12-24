@@ -25,6 +25,7 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
   const { status } = useAuth();
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [buying, setBuying] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -89,6 +90,32 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function buyNow() {
+    if (!available || !selected || busy || buying) return;
+
+    if (!requireLogin()) return;
+
+    setBuying(true);
+
+    try {
+      const cart = await apiFetch<CartResponse>("/cart/items", {
+        method: "POST",
+        body: { variantId: selected.id, quantity: 1 },
+      });
+
+      setBagCount(cart.itemCount);
+      router.push("/checkout");
+    } catch (caught) {
+      notifyError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Não foi possível iniciar a compra.",
+      );
+    } finally {
+      setBuying(false);
     }
   }
 
@@ -194,9 +221,10 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       <button
         className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
         type="button"
-        disabled={!available}
+        disabled={!available || buying || busy}
+        onClick={() => void buyNow()}
       >
-        Comprar agora
+        {buying ? "Aguarde..." : "Comprar agora"}
       </button>
     </div>
   );

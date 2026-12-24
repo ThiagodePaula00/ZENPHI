@@ -264,10 +264,38 @@
   animation-play-state: paused;
 }
 
+@keyframes order-progress-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0% 0;
+  }
+}
+
+.order-progress-connector--active {
+  background: linear-gradient(
+    90deg,
+    var(--color-border) 0%,
+    var(--color-border) 35%,
+    var(--color-foreground) 50%,
+    var(--color-border) 65%,
+    var(--color-border) 100%
+  );
+  background-size: 200% 100%;
+  animation: order-progress-shimmer 1.8s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .filter-fade-in,
   .image-fade {
     animation: none;
+  }
+
+  .order-progress-connector--active {
+    animation: none;
+    background: color-mix(in srgb, var(--color-foreground) 45%, var(--color-border));
   }
 
   .rise-in {

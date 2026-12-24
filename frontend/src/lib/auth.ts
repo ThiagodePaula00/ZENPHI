@@ -21,6 +21,7 @@ export type AuthState = {
 export type ApiOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
+  headers?: Record<string, string>;
 };
 
 export class ApiError extends Error {
@@ -61,6 +62,10 @@ export function getAuthState(): AuthState {
 
 export function getServerAuthState(): AuthState {
   return SERVER_STATE;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
 }
 
 function messageFrom(data: unknown, fallback: string): string {
@@ -169,16 +174,20 @@ export async function apiFetch<T>(
   const method = options.method ?? "GET";
 
   const send = () => {
-    const headers: Record<string, string> = { accept: "application/json" };
+    const headers: Record<string, string> = {
+      accept: "application/json",
+      ...(options.headers ?? {}),
+    };
 
     if (accessToken) headers.authorization = `Bearer ${accessToken}`;
-    if (options.body !== undefined) headers["content-type"] = "application/json";
+    const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;
+    if (options.body !== undefined && !multipart) headers["content-type"] = "application/json";
 
     return fetch(`/api/backend${path}`, {
       method,
       headers,
       body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
+        options.body === undefined ? undefined : multipart ? options.body as FormData : JSON.stringify(options.body),
       credentials: "same-origin",
       cache: "no-store",
     });

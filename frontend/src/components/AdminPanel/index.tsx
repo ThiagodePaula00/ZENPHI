@@ -22,7 +22,7 @@ import {
   useAuth,
 } from "../../lib/auth";
 import { formatPrice } from "../../lib/catalog";
-import { notifyError, notifySuccess } from "../../lib/toast";
+import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
 import { AccountDetails } from "../AccountPanel";
 
 type AdminTab = "products" | "home" | "orders" | "account";
@@ -659,13 +659,12 @@ function ProductsTab() {
   }, [view]);
 
   async function archive(product: ProductListItem) {
-    if (
-      !window.confirm(
-        `Arquivar "${product.name}"? Ele sai da loja, mas continua no painel.`,
-      )
-    ) {
-      return;
-    }
+    const confirmed = await notifyConfirm(
+      `Arquivar "${product.name}"? Ele sai da loja, mas continua no painel.`,
+      { confirmLabel: "Arquivar", cancelLabel: "Manter" },
+    );
+
+    if (!confirmed) return;
 
     try {
       await apiFetch(`/admin/products/${product.id}`, { method: "DELETE" });

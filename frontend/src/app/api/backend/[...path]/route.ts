@@ -31,6 +31,10 @@ async function proxy(
 
   if (cookie) headers.set("cookie", cookie);
 
+  const idempotencyKey = request.headers.get("idempotency-key");
+
+  if (idempotencyKey) headers.set("idempotency-key", idempotencyKey);
+
   const method = request.method;
   const hasBody = !["GET", "HEAD"].includes(method);
   let body: string | undefined;

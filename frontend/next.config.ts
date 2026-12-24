@@ -80,6 +80,9 @@ const noStorePaths = [
   "/api/backend/:path*",
   "/conta",
   "/carrinho",
+  "/checkout",
+  "/pedidos",
+  "/pedidos/:path*",
   "/favoritos",
   "/admin",
 ];
