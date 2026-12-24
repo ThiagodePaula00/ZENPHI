@@ -21,6 +21,9 @@ const production: NodeJS.ProcessEnv = {
   FRONTEND_URL: 'https://zenphi.example',
   CORS_WHITELIST: 'https://zenphi.example',
   REDIS_URL: 'rediss://user:pass@redis.example:6379',
+  PAYMENT_PROVIDER: 'mercadopago',
+  MP_ACCESS_TOKEN: 'APP_USR-test-token',
+  MP_WEBHOOK_SECRET: 'w'.repeat(48),
 };
 
 describe('validateRuntimeConfig', () => {
@@ -71,6 +74,24 @@ describe('validateRuntimeConfig', () => {
     expect(() =>
       validateRuntimeConfig({ ...production, CORS_WHITELIST: '' }),
     ).toThrow(/CORS_WHITELIST/);
+  });
+
+  it('exige Mercado Pago com chaves em produção', () => {
+    expect(() =>
+      validateRuntimeConfig({ ...production, PAYMENT_PROVIDER: 'simulated' }),
+    ).toThrow(/PAYMENT_PROVIDER/);
+    expect(() =>
+      validateRuntimeConfig({ ...production, MP_ACCESS_TOKEN: '' }),
+    ).toThrow(/MP_ACCESS_TOKEN/);
+    expect(() =>
+      validateRuntimeConfig({ ...production, MP_WEBHOOK_SECRET: 'short' }),
+    ).toThrow(/MP_WEBHOOK_SECRET/);
+    expect(() =>
+      validateRuntimeConfig({ ...base, PAYMENT_PROVIDER: 'other' }),
+    ).toThrow(/PAYMENT_PROVIDER/);
+    expect(() =>
+      validateRuntimeConfig({ ...base, PAYMENT_PROVIDER: 'mercadopago' }),
+    ).toThrow(/MP_ACCESS_TOKEN/);
   });
 
   it('valida TRUST_PROXY_HOPS entre 0 e 5', () => {

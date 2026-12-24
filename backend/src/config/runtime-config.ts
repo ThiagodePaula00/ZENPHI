@@ -39,6 +39,20 @@ const OPTIONAL_INT_VARS = [
   'RL_CHALLENGE_IP_LIMIT',
   'RL_CHALLENGE_IP_WINDOW_SECONDS',
   'RL_CHALLENGE_IP_MINUTE_LIMIT',
+  'RL_ORDERS_USER_LIMIT',
+  'RL_ORDERS_USER_WINDOW_SECONDS',
+  'RL_CHECKOUT_USER_LIMIT',
+  'RL_CHECKOUT_USER_WINDOW_SECONDS',
+  'RL_PAY_USER_LIMIT',
+  'RL_PAY_USER_WINDOW_SECONDS',
+  'RL_ORDER_CANCEL_USER_LIMIT',
+  'RL_ORDER_CANCEL_USER_WINDOW_SECONDS',
+  'RL_ORDER_MESSAGE_USER_LIMIT',
+  'RL_ORDER_MESSAGE_USER_WINDOW_SECONDS',
+  'RL_ORDER_ADMIN_LIMIT',
+  'RL_ORDER_ADMIN_WINDOW_SECONDS',
+  'RL_WEBHOOK_IP_LIMIT',
+  'ORDER_RESERVATION_MINUTES',
 ] as const;
 
 function invalid(name: string, reason: string): never {
@@ -134,6 +148,35 @@ export function validateRuntimeConfig(
       'FIRST_USER_IS_ADMIN',
       'não pode ser true em produção.',
     );
+  }
+
+  const paymentProvider = env.PAYMENT_PROVIDER?.trim() || 'simulated';
+
+  if (env.NODE_ENV === 'production' && !env.PAYMENT_PROVIDER?.trim()) {
+    invalid(
+      'PAYMENT_PROVIDER',
+      'não está definida. Use mercadopago em produção.',
+    );
+  }
+
+  if (paymentProvider !== 'simulated' && paymentProvider !== 'mercadopago') {
+    invalid('PAYMENT_PROVIDER', 'deve ser simulated ou mercadopago.');
+  }
+
+  if (env.NODE_ENV === 'production' && paymentProvider !== 'mercadopago') {
+    invalid('PAYMENT_PROVIDER', 'deve ser mercadopago em produção.');
+  }
+
+  if (paymentProvider === 'mercadopago') {
+    if (!env.MP_ACCESS_TOKEN?.trim()) {
+      invalid('MP_ACCESS_TOKEN', 'não está definida.');
+    }
+
+    const webhookSecret = env.MP_WEBHOOK_SECRET?.trim() ?? '';
+
+    if (Buffer.byteLength(webhookSecret, 'utf8') < 32) {
+      invalid('MP_WEBHOOK_SECRET', 'deve ter pelo menos 32 bytes.');
+    }
   }
 
   for (const name of OPTIONAL_INT_VARS) envInt(env, name, 1);

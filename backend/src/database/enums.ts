@@ -49,6 +49,41 @@ export const ACCOUNT_DELETION_STATUSES = [
 export type AccountDeletionStatus =
   (typeof ACCOUNT_DELETION_STATUSES)[number];
 
+export const ORDER_STATUSES = [
+  'pending_payment',
+  'payment_failed',
+  'paid',
+  'processing',
+  'shipped',
+  'delivered',
+  'canceled',
+  'expired',
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const PAYMENT_METHODS = ['card', 'pix', 'boleto'] as const;
+
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const PAYMENT_STATUSES = [
+  'pending',
+  'succeeded',
+  'failed',
+  'canceled',
+  'refunded',
+] as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const PAYMENT_PROVIDERS = ['simulated', 'mercadopago'] as const;
+
+export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
+
+export const ORDER_MESSAGE_SENDERS = ['user', 'admin'] as const;
+
+export type OrderMessageSender = (typeof ORDER_MESSAGE_SENDERS)[number];
+
 export function isProductCategory(value: unknown): value is ProductCategory {
   return PRODUCT_CATEGORIES.includes(value as ProductCategory);
 }

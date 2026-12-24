@@ -1,8 +1,8 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { NextFunction, Request, Response } from 'express';
-import type { Server } from 'node:http';
+import { json, type NextFunction, type Request, type Response } from 'express';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
@@ -76,7 +76,27 @@ async function bootstrap() {
     next();
   });
 
-  app.useBodyParser('json', { limit: bodyLimit.bytes });
+  app.use(
+    json({
+      limit: bodyLimit.bytes,
+      // Payment webhooks need the exact raw bytes to verify the provider
+      // signature. Only those paths keep a copy.
+      verify: (
+        request: IncomingMessage,
+        _response: ServerResponse,
+        buffer: Buffer,
+      ) => {
+        const url =
+          (request as IncomingMessage & { originalUrl?: string }).originalUrl ??
+          '';
+
+        if (url.startsWith('/payments/webhook/')) {
+          (request as IncomingMessage & { rawBody?: Buffer }).rawBody =
+            Buffer.from(buffer);
+        }
+      },
+    }),
+  );
   app.useBodyParser('urlencoded', {
     extended: true,
     limit: bodyLimit.bytes,
