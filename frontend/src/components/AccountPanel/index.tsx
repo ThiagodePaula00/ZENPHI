@@ -24,6 +24,7 @@ import {
   useAuth,
 } from "../../lib/auth";
 import { notifyError, notifySuccess } from "../../lib/toast";
+import ProfilePhoto from "../ProfilePhoto";
 import styles from "../AuthForm/auth-form.module.css";
 
 type Tab = "orders" | "account";
@@ -325,6 +326,7 @@ export function AccountDetails() {
 
   return (
     <div className="flex flex-col gap-10">
+      <ProfilePhoto />
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
         <div>
           <h2 className="text-[0.72rem] uppercase tracking-[0.18em]">Conta</h2>

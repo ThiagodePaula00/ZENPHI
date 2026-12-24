@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { BodyTooLargeError, readBodyWithLimit } from "../../../../lib/server/body-limit";
+import { BodyTooLargeError, readBodyWithLimit, readBytesWithLimit } from "../../../../lib/server/body-limit";
 import { backendUrl } from "../../../../lib/server/auth";
 import { jsonNoStore, tooLargeResponse } from "../../../../lib/server/http";
 
@@ -37,11 +37,15 @@ async function proxy(
 
   const method = request.method;
   const hasBody = !["GET", "HEAD"].includes(method);
-  let body: string | undefined;
+  let body: string | ArrayBuffer | undefined;
 
   if (hasBody) {
     try {
-      body = await readBodyWithLimit(request, BACKEND_BODY_LIMIT);
+      const mediaUpload = contentType?.startsWith("multipart/form-data") &&
+        (path[0] === "product-reviews" || path[0] === "profile-photo");
+      body = mediaUpload
+        ? await readBytesWithLimit(request, 21 * 1024 * 1024)
+        : await readBodyWithLimit(request, BACKEND_BODY_LIMIT);
     } catch (error) {
       if (error instanceof BodyTooLargeError) return tooLargeResponse();
       return jsonNoStore({ message: "Requisição inválida." }, 400);

@@ -17,10 +17,10 @@ export class InvalidBodyError extends Error {
  * Checks Content-Length first and also stops the stream when the real size
  * exceeds the limit (so a missing or false header cannot bypass it).
  */
-export async function readBodyWithLimit(
+export async function readBytesWithLimit(
   request: Request,
   maxBytes: number,
-): Promise<string> {
+): Promise<ArrayBuffer> {
   const declared = request.headers.get("content-length");
 
   if (declared !== null) {
@@ -31,7 +31,7 @@ export async function readBodyWithLimit(
     }
   }
 
-  if (!request.body) return "";
+  if (!request.body) return new ArrayBuffer(0);
 
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -61,7 +61,11 @@ export async function readBodyWithLimit(
     offset += chunk.byteLength;
   }
 
-  return new TextDecoder().decode(merged);
+  return merged.buffer;
+}
+
+export async function readBodyWithLimit(request: Request, maxBytes: number): Promise<string> {
+  return new TextDecoder().decode(await readBytesWithLimit(request, maxBytes));
 }
 
 export async function readJsonBody(
