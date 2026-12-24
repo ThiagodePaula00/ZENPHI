@@ -24,6 +24,7 @@ import {
 import { formatPrice } from "../../lib/catalog";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
 import { AccountDetails } from "../AccountPanel";
+import OrdersTab from "./OrdersTab";
 
 type AdminTab = "products" | "home" | "orders" | "account";
 type ProductStatus = "draft" | "active" | "archived";
@@ -1406,20 +1407,6 @@ function HomeTab() {
   );
 }
 
-function AdminOrdersTab() {
-  return (
-    <section aria-labelledby="admin-orders-title">
-      <h2 id="admin-orders-title" className="text-[0.72rem] uppercase tracking-[0.18em]">Pedidos</h2>
-      <p className="mt-2 text-xs text-foreground-muted">
-        Fila e detalhe dos pedidos da loja.
-      </p>
-      <div className="mt-5 border-y border-border py-10 text-center text-sm text-foreground-muted">
-        Nenhum pedido por enquanto.
-      </div>
-    </section>
-  );
-}
-
 const TABS: { value: AdminTab; label: string; Icon: typeof IconShirt }[] = [
   { value: "products", label: "Produtos", Icon: IconShirt },
   { value: "home", label: "Home", Icon: IconHome },
@@ -1427,9 +1414,53 @@ const TABS: { value: AdminTab; label: string; Icon: typeof IconShirt }[] = [
   { value: "account", label: "Conta", Icon: IconUser },
 ];
 
+type OpenOrderRequest = { id: string; token: number };
+
+function initialAdminView(): {
+  tab: AdminTab;
+  openOrder: OpenOrderRequest | null;
+} {
+  if (typeof window === "undefined") return { tab: "products", openOrder: null };
+
+  const params = new URLSearchParams(window.location.search);
+  const tabParam = params.get("tab");
+  const orderParam = params.get("order");
+  const validTab = TABS.some((item) => item.value === tabParam)
+    ? (tabParam as AdminTab)
+    : null;
+
+  if (orderParam) {
+    return {
+      tab: "orders",
+      openOrder: { id: orderParam, token: 1 },
+    };
+  }
+
+  return { tab: validTab ?? "products", openOrder: null };
+}
+
 export default function AdminPanel() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<AdminTab>("products");
+  const [initial] = useState(initialAdminView);
+  const [tab, setTab] = useState<AdminTab>(initial.tab);
+  const [openOrder, setOpenOrder] = useState<OpenOrderRequest | null>(
+    initial.openOrder,
+  );
+
+  useEffect(() => {
+    function onOpenOrder(event: Event) {
+      const detail = (event as CustomEvent<{ orderId?: string }>).detail;
+
+      if (!detail?.orderId) return;
+
+      setTab("orders");
+      setOpenOrder({ id: detail.orderId, token: Date.now() });
+    }
+
+    window.addEventListener("zenphi:admin-open-order", onOpenOrder);
+
+    return () => window.removeEventListener("zenphi:admin-open-order", onOpenOrder);
+  }, []);
 
   if (!user) return null;
 
@@ -1469,7 +1500,7 @@ export default function AdminPanel() {
       <div id={`admin-panel-${tab}`} role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
         {tab === "products" ? <ProductsTab /> : null}
         {tab === "home" ? <HomeTab /> : null}
-        {tab === "orders" ? <AdminOrdersTab /> : null}
+        {tab === "orders" ? <OrdersTab openOrder={openOrder} /> : null}
         {tab === "account" ? <AccountDetails /> : null}
       </div>
     </div>

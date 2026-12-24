@@ -10,6 +10,7 @@ import {
 } from "next/font/google";
 import type { ReactNode } from "react";
 
+import DeliveryNotification from "../components/DeliveryNotification";
 import AuthProvider from "../components/AuthProvider";
 import IntroScreen from "../components/IntroScreen";
 import InteractionFeedback from "../components/InteractionFeedback";
@@ -93,6 +94,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <IntroScreen />
         <AuthProvider />
+        <DeliveryNotification />
         <InteractionFeedback />
         <ScrollReveal />
         <ToastProvider />

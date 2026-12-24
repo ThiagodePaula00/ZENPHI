@@ -298,7 +298,7 @@ export default function HeaderSearch({
         role="search"
         aria-label="Pesquisar produtos"
         aria-hidden={!isOpen}
-        className={`${styles.panel} ${surfaceClasses} absolute z-60 flex h-10 items-center rounded-full border px-3 shadow-[0_12px_28px_rgba(0,0,0,0.12)] max-[1100px]:inset-x-[clamp(16px,4vw,48px)] max-[1100px]:top-full max-[1100px]:h-11 max-[1100px]:px-4 max-[1100px]:py-1 min-[1101px]:left-[calc(50%+clamp(12px,3vw,48px))] min-[1101px]:right-[clamp(180px,13vw,260px)] min-[1101px]:top-[calc(clamp(10px,1.6vw,22px)+14px)]`}
+        className={`${styles.panel} ${surfaceClasses} absolute z-60 flex h-10 items-center rounded-full border px-3 shadow-[0_12px_28px_rgba(0,0,0,0.12)] max-[1100px]:inset-x-[clamp(16px,4vw,48px)] max-[1100px]:top-full max-[1100px]:h-11 max-[1100px]:px-4 max-[1100px]:py-1 min-[1101px]:left-[calc(50%+clamp(12px,3vw,48px))] min-[1101px]:right-[clamp(216px,15vw,292px)] min-[1101px]:top-[calc(clamp(10px,1.6vw,22px)+14px)]`}
         data-open={isOpen}
         onSubmit={(event) => {
           event.preventDefault();

@@ -13,6 +13,7 @@ import {
 } from "@tabler/icons-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import AdminNotificationBell from "../AdminNotificationBell";
 import OfferMarquee from "../OfferMarquee";
 import HeaderSearch from "../HeaderSearch";
 import ThemeToggle from "../ThemeToggle";
@@ -283,6 +284,11 @@ export default function Header() {
             onOpenChange={setSearchOpen}
             overFeaturedImages={overFeaturedImages}
             triggerClassName={`${linkClasses} group`}
+          />
+          <AdminNotificationBell
+            onThemedSurface={onThemedSurface}
+            linkClasses={linkClasses}
+            tooltipClasses={tooltipClasses}
           />
           {serviceNav.map((item) => {
             const ItemIcon = item.icon;
