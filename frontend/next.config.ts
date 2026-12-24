@@ -11,6 +11,21 @@ const mediaOrigin = (process.env.NEXT_PUBLIC_MEDIA_ORIGIN ?? "")
 const scriptSources = ["'self'", "'unsafe-inline'"];
 const connectSources = ["'self'"];
 
+// Socket.IO connects directly to the API origin.
+const apiOrigin = (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/+$/, "");
+
+if (apiOrigin) {
+  try {
+    const url = new URL(apiOrigin);
+    connectSources.push(
+      url.origin,
+      `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}`,
+    );
+  } catch {
+    // Invalid API origin is ignored at build time.
+  }
+}
+
 if (!isProduction) {
   // Next dev needs eval for hot reload and a WebSocket to the dev server.
   scriptSources.push("'unsafe-eval'");
@@ -80,6 +95,9 @@ const noStorePaths = [
   "/api/backend/:path*",
   "/conta",
   "/carrinho",
+  "/checkout",
+  "/pedidos",
+  "/pedidos/:path*",
   "/favoritos",
   "/admin",
 ];

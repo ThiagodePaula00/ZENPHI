@@ -234,6 +234,7 @@ export default function CartStatus() {
       <button
         className="mt-6 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
         type="button"
+        onClick={() => router.push("/checkout")}
       >
         Finalizar compra
       </button>

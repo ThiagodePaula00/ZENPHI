@@ -1,11 +1,12 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { NextFunction, Request, Response } from 'express';
-import type { Server } from 'node:http';
+import { json, type NextFunction, type Request, type Response } from 'express';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import { uploadMaxBytes } from './uploads/uploads.config.js';
 import { parseBodyLimit } from './common/body-limit.js';
 import { createHttpRateLimitMiddleware } from './common/http-rate-limit.middleware.js';
 import { createRequestLogMiddleware } from './common/request-log.middleware.js';
@@ -63,7 +64,10 @@ async function bootstrap() {
     if (header !== undefined) {
       const raw = Array.isArray(header) ? header[0] : header;
 
-      if (!/^\d+$/.test(raw.trim()) || Number(raw) > bodyLimit.bytes) {
+      const mediaUpload = request.is('multipart/form-data') &&
+        (request.path.startsWith('/product-reviews/') || request.path === '/profile-photo');
+      const limit = mediaUpload ? uploadMaxBytes() * 4 + 64 * 1024 : bodyLimit.bytes;
+      if (!/^\d+$/.test(raw.trim()) || Number(raw) > limit) {
         response.status(413).json({
           statusCode: 413,
           message: 'Requisição muito grande.',
@@ -76,7 +80,27 @@ async function bootstrap() {
     next();
   });
 
-  app.useBodyParser('json', { limit: bodyLimit.bytes });
+  app.use(
+    json({
+      limit: bodyLimit.bytes,
+      // Payment webhooks need the exact raw bytes to verify the provider
+      // signature. Only those paths keep a copy.
+      verify: (
+        request: IncomingMessage,
+        _response: ServerResponse,
+        buffer: Buffer,
+      ) => {
+        const url =
+          (request as IncomingMessage & { originalUrl?: string }).originalUrl ??
+          '';
+
+        if (url.startsWith('/payments/webhook/')) {
+          (request as IncomingMessage & { rawBody?: Buffer }).rawBody =
+            Buffer.from(buffer);
+        }
+      },
+    }),
+  );
   app.useBodyParser('urlencoded', {
     extended: true,
     limit: bodyLimit.bytes,

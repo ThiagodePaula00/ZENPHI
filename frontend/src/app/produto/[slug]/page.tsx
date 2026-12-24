@@ -8,6 +8,7 @@ import Header from "../../../components/Header";
 import { ProductColorProvider } from "../../../components/ProductColor";
 import ProductGallery from "../../../components/ProductGallery";
 import ProductGrid from "../../../components/ProductGrid";
+import ProductReviews from "../../../components/ProductReviews";
 import ProductPurchase from "../../../components/ProductPurchase";
 import RecentlyViewed from "../../../components/RecentlyViewed";
 import RecentlyViewedTracker from "../../../components/RecentlyViewedTracker";
@@ -185,6 +186,8 @@ export default async function ProductPage({ params }: PageProps) {
               <ProductGrid products={related} layout="home" />
             </section>
           ) : null}
+
+          <ProductReviews key={product.slug} slug={product.slug} />
         </Container>
       </main>
       <Footer />

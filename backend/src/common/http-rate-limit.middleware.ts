@@ -12,6 +12,11 @@ import {
 
 const HEALTH_PATHS = new Set(['/health/live', '/health/ready']);
 const PUBLIC_READ_PREFIXES = ['/products', '/home', '/categories', '/uploads'];
+const WEBHOOK_PREFIX = '/payments/webhook/';
+
+export function isWebhook(method: string, path: string): boolean {
+  return method === 'POST' && path.startsWith(WEBHOOK_PREFIX);
+}
 
 export function isPublicRead(method: string, path: string): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;
@@ -39,6 +44,10 @@ export function rateLimitUnavailablePolicy(
 
   if (isPublicView(method, path)) return 'local';
 
+  // Payment webhooks are authenticated by signature and idempotent in the
+  // database, so they keep working with the local limiter if Redis is down.
+  if (isWebhook(method, path)) return 'local';
+
   return 'closed';
 }
 
@@ -57,6 +66,7 @@ export function createHttpRateLimitMiddleware(rateLimit: RateLimitService) {
       const ip = clientIp(request);
       const env = process.env;
       const publicRead = isPublicRead(request.method, request.path);
+      const webhook = isWebhook(request.method, request.path);
       const policy = rateLimitUnavailablePolicy(request.method, request.path);
 
       const globalLimit = envInt(env, 'RL_GLOBAL_LIMIT', 3000);
@@ -73,12 +83,19 @@ export function createHttpRateLimitMiddleware(rateLimit: RateLimitService) {
       await rateLimit.enforce([globalRule], { unavailable: 'local' });
 
       const rules: RateLimitRule[] = [
-        {
-          scope: 'ip-min',
-          identifier: ip,
-          limit: envInt(env, 'RL_IP_LIMIT', 120),
-          windowSeconds: envInt(env, 'RL_IP_WINDOW_SECONDS', 60),
-        },
+        webhook
+          ? {
+              scope: 'webhook-ip-min',
+              identifier: ip,
+              limit: envInt(env, 'RL_WEBHOOK_IP_LIMIT', 600),
+              windowSeconds: 60,
+            }
+          : {
+              scope: 'ip-min',
+              identifier: ip,
+              limit: envInt(env, 'RL_IP_LIMIT', 120),
+              windowSeconds: envInt(env, 'RL_IP_WINDOW_SECONDS', 60),
+            },
         {
           scope: 'ip-burst',
           identifier: ip,

@@ -13,6 +13,8 @@ import {
   emailChangeConfirmTemplate,
   emailChangedTemplate,
   emailChangeNotifyTemplate,
+  orderDeliveredTemplate,
+  orderPaidTemplate,
   passwordChangedTemplate,
   passwordResetTemplate,
   verifyEmailTemplate,
@@ -35,6 +37,15 @@ type UserForEmail = {
   pendingEmail: string | null;
 };
 
+type OrderForEmail = {
+  id: string;
+  code: string;
+  status: string;
+  totalCents: number;
+  userName: string;
+  userEmail: string;
+};
+
 type DeletionForEmail = {
   id: string;
   userId: string;
@@ -46,6 +57,11 @@ const DATE_FORMAT = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'long',
   timeStyle: 'short',
   timeZone: 'America/Sao_Paulo',
+});
+
+const MONEY_FORMAT = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
 });
 
 /**
@@ -316,6 +332,48 @@ export class EmailJobsService {
         return;
       }
 
+      case 'order-paid': {
+        const order = await this.findOrder(payload.orderId);
+        if (
+          !order ||
+          !['paid', 'processing', 'shipped', 'delivered'].includes(
+            order.status,
+          )
+        ) {
+          return;
+        }
+
+        await this.deliverPlain(
+          order.userEmail,
+          orderPaidTemplate(
+            order.userName,
+            order.code,
+            MONEY_FORMAT.format(order.totalCents / 100),
+            `${frontendUrl()}/pedidos/${order.id}`,
+          ),
+          jobId,
+          name,
+        );
+        return;
+      }
+
+      case 'order-delivered': {
+        const order = await this.findOrder(payload.orderId);
+        if (!order || order.status !== 'delivered') return;
+
+        await this.deliverPlain(
+          order.userEmail,
+          orderDeliveredTemplate(
+            order.userName,
+            order.code,
+            `${frontendUrl()}/pedidos/${order.id}`,
+          ),
+          jobId,
+          name,
+        );
+        return;
+      }
+
       default: {
         throw new Error('Unsupported email job.');
       }
@@ -389,6 +447,19 @@ export class EmailJobsService {
          FROM users WHERE id = $1`,
       [userId],
     )) as UserForEmail[];
+
+    return rows[0] ?? null;
+  }
+
+  private async findOrder(orderId: string): Promise<OrderForEmail | null> {
+    const rows = (await this.dataSource.query(
+      `SELECT o.id, o.code, o.status, o.total_cents AS "totalCents",
+              u.name AS "userName", u.email AS "userEmail"
+         FROM orders o
+         JOIN users u ON u.id = o.user_id
+        WHERE o.id = $1`,
+      [orderId],
+    )) as OrderForEmail[];
 
     return rows[0] ?? null;
   }

@@ -51,6 +51,8 @@ services:
       # real reverse proxy is deployed and port 3002 is closed to the internet.
       TRUST_PROXY_HOPS: "0"
       REDIS_URL: redis://redis:6379
+      # Local provider: no Mercado Pago credentials needed in development.
+      PAYMENT_PROVIDER: simulated
     ports:
       # Bind to loopback in development; Postgres and Redis stay unpublished.
       - "127.0.0.1:3002:3002"

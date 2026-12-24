@@ -200,10 +200,10 @@ export default function FeaturedImages({
       </button>
 
       <div
-        className="relative z-10 flex w-full flex-col items-start gap-5.5 px-[clamp(24px,6vw,72px)] pb-24 min-[861px]:absolute min-[861px]:inset-x-0 min-[861px]:bottom-[clamp(30px,4vw,44px)] min-[861px]:flex-row min-[861px]:items-center min-[861px]:justify-between min-[861px]:pb-0"
+        className="relative z-10 flex w-full flex-row items-center justify-between gap-3 px-[clamp(24px,6vw,72px)] pb-24 min-[861px]:absolute min-[861px]:inset-x-0 min-[861px]:bottom-[clamp(30px,4vw,44px)] min-[861px]:gap-5.5 min-[861px]:pb-0"
         aria-live="polite"
       >
-        <h1 className="text-[clamp(1.45rem,2.6vw,2.2rem)] font-normal leading-[1.2] tracking-[-0.015em]">
+        <h1 className="min-w-0 flex-1 text-[clamp(1.25rem,2.6vw,2.2rem)] font-normal leading-[1.2] tracking-[-0.015em] min-[861px]:text-[clamp(1.45rem,2.6vw,2.2rem)]">
           <span className="rise-mask">
             <span
               className="rise-in block"
@@ -215,7 +215,7 @@ export default function FeaturedImages({
         </h1>
         <a
           data-press-feedback
-          className="rise-in inline-flex min-h-11.5 w-fit items-center justify-center rounded-sm border border-media-foreground px-8.5 text-[0.68rem] uppercase tracking-[0.18em] text-media-foreground no-underline transition-colors duration-200 hover:bg-media-foreground hover:text-media-contrast focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-media-foreground"
+          className="rise-in inline-flex min-h-10 w-fit shrink-0 items-center justify-center rounded-sm border border-media-foreground px-4 text-[0.58rem] uppercase tracking-[0.14em] text-media-foreground no-underline transition-colors duration-200 hover:bg-media-foreground hover:text-media-contrast focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-media-foreground min-[861px]:min-h-11.5 min-[861px]:px-8.5 min-[861px]:text-[0.68rem] min-[861px]:tracking-[0.18em]"
           href="#queridinhos-title"
           style={{ "--rise-delay": "0.5s" } as CSSProperties}
         >

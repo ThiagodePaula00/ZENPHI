@@ -8,6 +8,7 @@ import {
   IconTrash,
   IconUser,
 } from "@tabler/icons-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -23,6 +24,7 @@ import {
   useAuth,
 } from "../../lib/auth";
 import { notifyError, notifySuccess } from "../../lib/toast";
+import ProfilePhoto from "../ProfilePhoto";
 import styles from "../AuthForm/auth-form.module.css";
 
 type Tab = "orders" | "account";
@@ -79,11 +81,15 @@ function OrdersPanel() {
         Pedidos
       </h2>
       <p className="mt-2 text-xs text-foreground-muted">
-        Acompanhe aqui o histórico das suas compras.
+        Acompanhe o status, o pagamento e converse com a loja sobre cada
+        compra.
       </p>
-      <div className="mt-5 border-y border-border py-10 text-center text-sm text-foreground-muted">
-        Você ainda não tem pedidos.
-      </div>
+      <Link
+        className="mt-5 inline-flex min-h-10 items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.62rem] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
+        href="/pedidos"
+      >
+        Ver meus pedidos
+      </Link>
     </section>
   );
 }
@@ -320,6 +326,7 @@ export function AccountDetails() {
 
   return (
     <div className="flex flex-col gap-10">
+      <ProfilePhoto />
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
         <div>
           <h2 className="text-[0.72rem] uppercase tracking-[0.18em]">Conta</h2>

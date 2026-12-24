@@ -11,10 +11,17 @@ import { HomeBanner } from '../database/entities/home-banner.entity.js';
 import { HomeFavoriteProduct } from '../database/entities/home-favorite-product.entity.js';
 import { HomeHeroSlide } from '../database/entities/home-hero-slide.entity.js';
 import { HomeShowcaseItem } from '../database/entities/home-showcase-item.entity.js';
+import { OrderItem } from '../database/entities/order-item.entity.js';
+import { OrderMessage } from '../database/entities/order-message.entity.js';
+import { OrderStatusEvent } from '../database/entities/order-status-event.entity.js';
+import { Order } from '../database/entities/order.entity.js';
+import { PaymentEvent } from '../database/entities/payment-event.entity.js';
+import { Payment } from '../database/entities/payment.entity.js';
 import { Product } from '../database/entities/product.entity.js';
 import { ProductImage } from '../database/entities/product-image.entity.js';
 import { ProductVariant } from '../database/entities/product-variant.entity.js';
 import { RefreshToken } from '../database/entities/refresh-token.entity.js';
+import { StockReservation } from '../database/entities/stock-reservation.entity.js';
 import { User } from '../database/entities/user.entity.js';
 
 export const entities = [
@@ -33,6 +40,13 @@ export const entities = [
   HomeBanner,
   HomeShowcaseItem,
   HomeFavoriteProduct,
+  Order,
+  OrderItem,
+  OrderStatusEvent,
+  StockReservation,
+  Payment,
+  PaymentEvent,
+  OrderMessage,
 ];
 
 const migrations = [
