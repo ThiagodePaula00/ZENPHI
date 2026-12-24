@@ -44,6 +44,6 @@ import { configInt, DEFAULT_UPLOAD_MAX_BYTES } from './uploads.config.js';
     UploadRateLimiter,
     UploadRateLimitGuard,
   ],
-  exports: [UploadsService, StorageService],
+  exports: [UploadsService, StorageService, ParseImagePipe, UploadRateLimitGuard],
 })
 export class UploadsModule {}

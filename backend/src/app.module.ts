@@ -15,6 +15,7 @@ import { HomeModule } from './home/home.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { JobsModule } from './queue/jobs.module.js';
 import { QueueModule } from './queue/queue.module.js';
+import { ReviewsModule } from './reviews/reviews.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 
@@ -31,6 +32,7 @@ import { UploadsModule } from './uploads/uploads.module.js';
     UploadsModule,
     HomeModule,
     OrdersModule,
+    ReviewsModule,
     QueueModule,
     EmailModule,
     JobsModule,
