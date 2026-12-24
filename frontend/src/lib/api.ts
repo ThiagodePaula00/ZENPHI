@@ -56,6 +56,11 @@ export type SearchResponse = ProductsResponse & {
 
 export type SearchParams = {
   q: string;
+  categoria?: ProductCategory;
+  tamanho?: ProductSize;
+  promo?: boolean;
+  destaque?: boolean;
+  ordenar?: "recentes" | "preco-asc" | "preco-desc";
   page?: number;
   limit?: number;
 };
@@ -187,8 +192,13 @@ export async function getSearch(
 
   search.set("q", params.q);
 
-  if (params.page) search.set("page", String(params.page));
-  if (params.limit) search.set("limit", String(params.limit));
+  for (const [key, value] of Object.entries(params)) {
+    if (key === "q" || value === undefined || value === null || value === "") {
+      continue;
+    }
+
+    search.set(key, String(value));
+  }
 
   const data = await request<SearchResponse>(
     `/products/search?${search.toString()}`,

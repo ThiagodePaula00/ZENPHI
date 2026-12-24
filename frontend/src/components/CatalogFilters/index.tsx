@@ -4,6 +4,7 @@ import type { CategorySummary, ProductSize } from "../../lib/api";
 import { SIZE_ORDER, sizeLabel } from "../../lib/catalog";
 
 export type CatalogFilterValues = {
+  q?: string;
   categoria?: string;
   tamanho?: string;
   promo?: string;
@@ -14,9 +15,11 @@ export type CatalogFilterValues = {
 type CatalogFiltersProps = {
   categories: CategorySummary[];
   values: CatalogFilterValues;
+  basePath?: string;
 };
 
 function hrefWith(
+  basePath: string,
   values: CatalogFilterValues,
   patch: CatalogFilterValues,
 ): string {
@@ -29,7 +32,7 @@ function hrefWith(
 
   const query = search.toString();
 
-  return query ? `/produtos?${query}` : "/produtos";
+  return query ? `${basePath}?${query}` : basePath;
 }
 
 const chipBase =
@@ -47,12 +50,14 @@ const orders: { value: string; label: string }[] = [
 export default function CatalogFilters({
   categories,
   values,
+  basePath = "/produtos",
 }: CatalogFiltersProps) {
   const sizeIsActive = (size: ProductSize) => values.tamanho === size;
   const order = values.ordenar ?? "recentes";
   const hasFilters = Boolean(
     values.categoria || values.tamanho || values.promo || values.destaque,
   );
+  const href = (patch: CatalogFilterValues) => hrefWith(basePath, values, patch);
 
   return (
     <div className="space-y-6 border-y border-border py-6">
@@ -60,7 +65,7 @@ export default function CatalogFilters({
         <span className="w-full text-[0.58rem] uppercase tracking-[0.2em] text-foreground-muted sm:w-auto">
           Categoria
         </span>
-        <Link data-press-feedback className={`${chipBase} ${!values.categoria ? chipOn : chipOff}`} href={hrefWith(values, { categoria: undefined })}>
+        <Link data-press-feedback className={`${chipBase} ${!values.categoria ? chipOn : chipOff}`} href={href({ categoria: undefined })}>
           Todas
         </Link>
         {categories.map((category) => (
@@ -68,7 +73,7 @@ export default function CatalogFilters({
             data-press-feedback
             key={category.value}
             className={`${chipBase} ${values.categoria === category.value ? chipOn : chipOff}`}
-            href={hrefWith(values, { categoria: category.value })}
+            href={href({ categoria: category.value })}
           >
             {category.label}
             <span className="ml-1.5 text-[0.55rem] opacity-60">
@@ -87,7 +92,7 @@ export default function CatalogFilters({
             data-press-feedback
             key={size}
             className={`${chipBase} min-w-9 justify-center px-2.5 ${sizeIsActive(size) ? chipOn : chipOff}`}
-            href={hrefWith(values, {
+            href={href({
               tamanho: sizeIsActive(size) ? undefined : size,
             })}
             aria-label={`Tamanho ${sizeLabel(size)}`}
@@ -104,7 +109,7 @@ export default function CatalogFilters({
         <Link
           data-press-feedback
           className={`${chipBase} ${values.promo === "true" ? chipOn : chipOff}`}
-          href={hrefWith(values, {
+          href={href({
             promo: values.promo === "true" ? undefined : "true",
           })}
         >
@@ -113,14 +118,18 @@ export default function CatalogFilters({
         <Link
           data-press-feedback
           className={`${chipBase} ${values.destaque === "true" ? chipOn : chipOff}`}
-          href={hrefWith(values, {
+          href={href({
             destaque: values.destaque === "true" ? undefined : "true",
           })}
         >
           Destaques
         </Link>
         {hasFilters ? (
-          <Link data-press-feedback className={`${chipBase} ${chipOff}`} href="/produtos">
+          <Link
+            data-press-feedback
+            className={`${chipBase} ${chipOff}`}
+            href={hrefWith(basePath, { q: values.q }, {})}
+          >
             Limpar
           </Link>
         ) : null}
@@ -134,7 +143,7 @@ export default function CatalogFilters({
               data-press-feedback
               key={item.value}
               className={`${chipBase} ${order === item.value ? chipOn : chipOff}`}
-              href={hrefWith(values, { ordenar: item.value })}
+              href={href({ ordenar: item.value })}
             >
               {item.label}
             </Link>

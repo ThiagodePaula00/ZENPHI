@@ -4,6 +4,7 @@ import { In, Repository } from 'typeorm';
 
 import { ProductVariant } from '../database/entities/product-variant.entity.js';
 import { Product } from '../database/entities/product.entity.js';
+import type { SearchProductsDto } from './dto/search-products.dto.js';
 import {
   colorsMatch,
   parseSearchQuery,
@@ -33,16 +34,15 @@ export class SearchService {
     private readonly catalog: ProductsService,
   ) {}
 
-  async search(input: {
-    q: string;
-    page: number;
-    limit: number;
-  }): Promise<SearchResult> {
+  async search(input: SearchProductsDto): Promise<SearchResult> {
     const rows = await this.products.find({
       where: { status: 'active', isActive: true },
       select: {
         id: true,
         name: true,
+        category: true,
+        priceCents: true,
+        compareAtPriceCents: true,
         isFeatured: true,
         createdAt: true,
       },
@@ -54,7 +54,12 @@ export class SearchService {
 
     const variants = await this.variants.find({
       where: { productId: In(rows.map((row) => row.id)) },
-      select: { productId: true, colorName: true },
+      select: {
+        productId: true,
+        colorName: true,
+        size: true,
+        stockQuantity: true,
+      },
     });
     const knownColors = Array.from(new Set(variants.map((v) => v.colorName)));
     const parsed = parseSearchQuery(input.q, knownColors);
@@ -64,12 +69,20 @@ export class SearchService {
     }
 
     const colorsByProduct = new Map<string, string[]>();
+    const sizesByProduct = new Map<string, Set<string>>();
 
     for (const variant of variants) {
       const list = colorsByProduct.get(variant.productId) ?? [];
 
       list.push(variant.colorName);
       colorsByProduct.set(variant.productId, list);
+
+      if (variant.stockQuantity > 0) {
+        const sizes = sizesByProduct.get(variant.productId) ?? new Set<string>();
+
+        sizes.add(variant.size);
+        sizesByProduct.set(variant.productId, sizes);
+      }
     }
 
     const scored: {
@@ -77,9 +90,28 @@ export class SearchService {
       score: number;
       featured: number;
       time: number;
+      price: number;
     }[] = [];
 
     for (const row of rows) {
+      if (input.categoria && row.category !== input.categoria) continue;
+
+      if (
+        input.destaque !== undefined &&
+        row.isFeatured !== input.destaque
+      ) {
+        continue;
+      }
+
+      if (input.promo === true && row.compareAtPriceCents === null) continue;
+      if (input.promo === false && row.compareAtPriceCents !== null) continue;
+
+      if (input.tamanho) {
+        const sizes = sizesByProduct.get(row.id);
+
+        if (!sizes?.has(input.tamanho)) continue;
+      }
+
       if (parsed.color) {
         const colors = colorsByProduct.get(row.id) ?? [];
 
@@ -97,13 +129,32 @@ export class SearchService {
         score,
         featured: row.isFeatured ? 0 : 1,
         time: new Date(row.createdAt).getTime(),
+        price: row.priceCents,
       });
     }
 
-    scored.sort(
-      (a, b) =>
-        a.score - b.score || a.featured - b.featured || b.time - a.time,
-    );
+    if (input.ordenar === 'preco-asc') {
+      scored.sort(
+        (a, b) =>
+          a.price - b.price ||
+          a.score - b.score ||
+          a.featured - b.featured ||
+          b.time - a.time,
+      );
+    } else if (input.ordenar === 'preco-desc') {
+      scored.sort(
+        (a, b) =>
+          b.price - a.price ||
+          a.score - b.score ||
+          a.featured - b.featured ||
+          b.time - a.time,
+      );
+    } else {
+      scored.sort(
+        (a, b) =>
+          a.score - b.score || a.featured - b.featured || b.time - a.time,
+      );
+    }
 
     const total = scored.length;
     const start = (input.page - 1) * input.limit;

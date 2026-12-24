@@ -1,7 +1,34 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Max,
+  Min,
+} from 'class-validator';
+
+import {
+  PRODUCT_CATEGORIES,
+  PRODUCT_SIZES,
+  type ProductCategory,
+  type ProductSize,
+} from '../../database/enums.js';
+import {
+  PRODUCT_ORDERS,
+  type ProductOrder,
+} from './list-products.dto.js';
 
 export const SEARCH_MAX_LIMIT = 24;
+
+function toBoolean({ value }: { value: unknown }): unknown {
+  if (value === 'true' || value === true) return true;
+  if (value === 'false' || value === false) return false;
+
+  return value;
+}
 
 export class SearchProductsDto {
   @Transform(({ value }: { value: unknown }) =>
@@ -10,6 +37,28 @@ export class SearchProductsDto {
   @IsString()
   @Length(1, 80)
   q!: string;
+
+  @IsOptional()
+  @IsIn([...PRODUCT_CATEGORIES])
+  categoria?: ProductCategory;
+
+  @IsOptional()
+  @IsIn([...PRODUCT_SIZES])
+  tamanho?: ProductSize;
+
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  destaque?: boolean;
+
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  promo?: boolean;
+
+  @IsOptional()
+  @IsIn([...PRODUCT_ORDERS])
+  ordenar?: ProductOrder;
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => {

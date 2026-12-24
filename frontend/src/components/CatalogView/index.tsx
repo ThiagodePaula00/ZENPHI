@@ -125,6 +125,7 @@ export default async function CatalogView({
 
           <CatalogFilters
             categories={categories}
+            basePath={base}
             values={promoOnly ? { ...values, promo: undefined } : values}
           />
 

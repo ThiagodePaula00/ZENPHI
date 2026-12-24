@@ -1,12 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import CatalogFilters, {
+  type CatalogFilterValues,
+} from "../../components/CatalogFilters";
 import { Container } from "../../components/Container";
 import EmptyState from "../../components/EmptyState";
 import Footer from "../../components/Footer";
 import Header from "../../components/Header";
 import ProductGrid from "../../components/ProductGrid";
-import { getSearch } from "../../lib/api";
+import {
+  getCategories,
+  getSearch,
+  type ProductCategory,
+  type ProductSize,
+} from "../../lib/api";
+import { SIZE_ORDER } from "../../lib/catalog";
 
 export const metadata: Metadata = {
   title: "Busca",
@@ -22,8 +31,36 @@ function firstValue(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? "";
 }
 
-function pageHref(query: string, page: number) {
-  const search = new URLSearchParams({ q: query });
+const CATEGORY_VALUES: ProductCategory[] = [
+  "camisetas",
+  "calcas",
+  "casacos",
+  "shorts",
+  "acessorios",
+];
+
+const ORDER_VALUES = ["recentes", "preco-asc", "preco-desc"] as const;
+
+function isCategory(value?: string): value is ProductCategory {
+  return CATEGORY_VALUES.includes(value as ProductCategory);
+}
+
+function isSize(value?: string): value is ProductSize {
+  return SIZE_ORDER.includes(value as ProductSize);
+}
+
+function isOrder(
+  value?: string,
+): value is (typeof ORDER_VALUES)[number] {
+  return ORDER_VALUES.includes(value as (typeof ORDER_VALUES)[number]);
+}
+
+function pageHref(values: CatalogFilterValues, page: number) {
+  const search = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(values)) {
+    if (value) search.set(key, value);
+  }
 
   if (page > 1) search.set("page", String(page));
 
@@ -36,10 +73,39 @@ export default async function SearchPage({ searchParams }: PageProps) {
   const rawPage = Number(firstValue(params.page) || 1);
   const currentPage =
     Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+  const rawCategory = firstValue(params.categoria);
+  const category = isCategory(rawCategory) ? rawCategory : undefined;
+  const rawSize = firstValue(params.tamanho);
+  const size = isSize(rawSize) ? rawSize : undefined;
+  const promo = firstValue(params.promo) === "true";
+  const featured = firstValue(params.destaque) === "true";
+  const rawOrder = firstValue(params.ordenar);
+  const order = isOrder(rawOrder) ? rawOrder : "recentes";
+  const hasFilters = Boolean(category || size || promo || featured);
+  const values: CatalogFilterValues = {
+    q: query || undefined,
+    categoria: category,
+    tamanho: size,
+    promo: promo ? "true" : undefined,
+    destaque: featured ? "true" : undefined,
+    ordenar: order === "recentes" ? undefined : order,
+  };
 
-  const data = query
-    ? await getSearch({ q: query, page: currentPage, limit: 24 })
-    : null;
+  const [data, categories] = await Promise.all([
+    query
+      ? getSearch({
+          q: query,
+          categoria: category,
+          tamanho: size,
+          promo: promo || undefined,
+          destaque: featured || undefined,
+          ordenar: order,
+          page: currentPage,
+          limit: 24,
+        })
+      : Promise.resolve(null),
+    query ? getCategories() : Promise.resolve([]),
+  ]);
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const limit = data?.limit ?? 24;
@@ -72,6 +138,14 @@ export default async function SearchPage({ searchParams }: PageProps) {
             ) : null}
           </header>
 
+          {query ? (
+            <CatalogFilters
+              categories={categories}
+              values={values}
+              basePath="/busca"
+            />
+          ) : null}
+
           <section className="pt-10" aria-label="Resultados da busca">
             {!query ? (
               <EmptyState>Digite o nome de um produto na barra de busca.</EmptyState>
@@ -80,9 +154,20 @@ export default async function SearchPage({ searchParams }: PageProps) {
             ) : (
               <div className="space-y-6">
                 <EmptyState>
-                  Nenhum produto encontrado para essa busca.
+                  {hasFilters
+                    ? "Nenhum produto encontrado para essa busca com esses filtros."
+                    : "Nenhum produto encontrado para essa busca."}
                 </EmptyState>
-                <p className="text-center">
+                <p className="flex flex-wrap items-center justify-center gap-3">
+                  {hasFilters ? (
+                    <Link
+                      data-press-feedback
+                      className="inline-flex min-h-10 items-center border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
+                      href={`/busca?${new URLSearchParams({ q: query }).toString()}`}
+                    >
+                      Limpar filtros
+                    </Link>
+                  ) : null}
                   <Link
                     data-press-feedback
                     className="inline-flex min-h-10 items-center border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
@@ -104,7 +189,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
                 <Link
                   data-press-feedback
                   className="inline-flex min-h-10 items-center border border-border px-4 no-underline"
-                  href={pageHref(query, currentPage - 1)}
+                  href={pageHref(values, currentPage - 1)}
                   rel="prev"
                 >
                   Anterior
@@ -119,7 +204,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
                 <Link
                   data-press-feedback
                   className="inline-flex min-h-10 items-center border border-border px-4 no-underline"
-                  href={pageHref(query, currentPage + 1)}
+                  href={pageHref(values, currentPage + 1)}
                   rel="next"
                 >
                   Próxima
