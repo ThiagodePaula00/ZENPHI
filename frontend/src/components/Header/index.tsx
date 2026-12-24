@@ -19,6 +19,11 @@ import HeaderSearch from "../HeaderSearch";
 import ThemeToggle from "../ThemeToggle";
 import { getBagCount, subscribeBag } from "../../lib/bag";
 import { useAuth } from "../../lib/auth";
+import {
+  loadFavorites,
+  resetFavorites,
+  useFavoriteIds,
+} from "../../lib/favorites";
 
 type NavItem = {
   label: string;
@@ -56,6 +61,7 @@ export default function Header() {
   const [showHeader, setShowHeader] = useState(true);
 
   const { status, user } = useAuth();
+  const favoriteIds = useFavoriteIds();
   const accountNav: NavItem & { icon: Icon } =
     status === "authenticated" && user?.role === "admin"
       ? { label: "Admin", href: "/admin", icon: IconShield }
@@ -63,7 +69,16 @@ export default function Header() {
   const serviceNav = [accountNav, favoritesNav];
 
   const bagCount = useSyncExternalStore(subscribeBag, getBagCount, () => 0);
+  const favoriteCount = favoriteIds.size;
   const previousCount = useRef(bagCount);
+
+  useEffect(() => {
+    if (status === "authenticated") {
+      void loadFavorites();
+    } else if (status === "anonymous") {
+      resetFavorites();
+    }
+  }, [status]);
 
   useEffect(() => {
     if (!isHomePage) return;
@@ -300,15 +315,35 @@ export default function Header() {
                 key={item.label}
                 className={`${linkClasses} group`}
                 href={item.href}
-                aria-label={item.label}
+                aria-label={
+                  item.label === "Favoritos" && favoriteCount > 0
+                    ? `Favoritos, ${favoriteCount} ${
+                        favoriteCount === 1 ? "item" : "itens"
+                      }`
+                    : item.label
+                }
                 title={item.label}
               >
-                <ItemIcon
-                  data-interaction-heart={item.label === "Favoritos" ? "" : undefined}
-                  stroke={1.75}
-                  className="size-5 shrink-0"
-                  aria-hidden="true"
-                />
+                <span className="relative block">
+                  <ItemIcon
+                    data-interaction-heart={item.label === "Favoritos" ? "" : undefined}
+                    stroke={1.75}
+                    className="size-5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {item.label === "Favoritos" && favoriteCount > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -top-2 -right-2.5 grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 text-[0.55rem] leading-none tracking-normal ${
+                        onThemedSurface
+                          ? "bg-foreground text-background"
+                          : "bg-media-foreground text-media-contrast"
+                      }`}
+                    >
+                      {favoriteCount > 9 ? "9+" : favoriteCount}
+                    </span>
+                  ) : null}
+                </span>
                 <span aria-hidden="true" className={tooltipClasses}>
                   {item.label}
                 </span>

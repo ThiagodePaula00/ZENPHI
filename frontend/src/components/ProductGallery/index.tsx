@@ -99,7 +99,13 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
 
   return (
     <div data-no-reveal>
-      <div className="grid grid-cols-[3rem_minmax(0,1fr)] gap-3 sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-4">
+      <div
+        className={
+          multiple
+            ? "grid grid-cols-[3rem_minmax(0,1fr)] gap-3 sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-4"
+            : "grid grid-cols-1"
+        }
+      >
         {multiple ? (
           <div className="flex flex-col gap-2">
             {list.map((item, index) => (
