@@ -10,6 +10,7 @@ import { onOrderEvent } from "../../lib/socket";
 
 type DeliveredEvent = {
   orderId: string;
+  userId?: string;
   status?: string;
   reviewTarget?: { id: string; productSlug: string } | null;
 };
@@ -21,7 +22,15 @@ export default function DeliveryNotification() {
   useEffect(() => {
     if (status !== "authenticated") return;
     return onOrderEvent<DeliveredEvent>("order:updated", (event) => {
-      if (event.status !== "delivered" || notified.current.has(event.orderId)) return;
+      if (
+        status !== "authenticated" ||
+        !user?.id ||
+        event.userId !== user.id ||
+        event.status !== "delivered" ||
+        notified.current.has(event.orderId)
+      ) {
+        return;
+      }
       notified.current.add(event.orderId);
       const target = event.reviewTarget ?? null;
       toast(
