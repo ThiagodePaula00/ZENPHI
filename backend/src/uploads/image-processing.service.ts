@@ -28,6 +28,19 @@ const SHARP_FORMAT_BY_MIME: Record<string, string> = {
   'image/webp': 'webp',
 };
 
+/** Thrown when the request already timed out and the output must be dropped. */
+export class UploadDiscardedError extends Error {
+  constructor() {
+    super('Upload expired');
+    this.name = 'UploadDiscardedError';
+  }
+}
+
+export type ImageProcessingOptions = {
+  /** Checked before and after saving; true means discard the result. */
+  shouldDiscard?: () => boolean;
+};
+
 /**
  * Sharp processing and storage. Runs inside the worker process, never inside
  * the HTTP request process. The API only validates the upload basics and
@@ -70,6 +83,7 @@ export class ImageProcessingService {
   async processAndStore(
     file: Pick<DetectedImageFile, 'buffer' | 'detectedMime'>,
     mode: UploadMode,
+    options: ImageProcessingOptions = {},
   ): Promise<StoredUpload> {
     if (!ALLOWED_IMAGE_MIMES.has(file.detectedMime)) {
       throw new UnsupportedMediaTypeException(
@@ -154,8 +168,17 @@ export class ImageProcessingService {
       throw new BadRequestException('Não foi possível processar a imagem.');
     }
 
+    if (options.shouldDiscard?.()) {
+      throw new UploadDiscardedError();
+    }
+
     const filename = `${randomUUID()}.webp`;
     const url = await this.storage.save(filename, data);
+
+    if (options.shouldDiscard?.()) {
+      await this.storage.delete(filename).catch(() => undefined);
+      throw new UploadDiscardedError();
+    }
 
     return {
       filename,

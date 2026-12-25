@@ -35,6 +35,14 @@ function basicAuth(): AuthMiddleware | null {
   const user = process.env.BULL_BOARD_USER?.trim() ?? '';
   const password = process.env.BULL_BOARD_PASSWORD ?? '';
   const production = process.env.NODE_ENV === 'production';
+  const allowUnauthenticated =
+    process.env.BULL_BOARD_ALLOW_UNAUTHENTICATED === 'true';
+
+  if ((user && !password) || (!user && password)) {
+    throw new Error(
+      'Defina BULL_BOARD_USER e BULL_BOARD_PASSWORD juntos, ou nenhum dos dois.',
+    );
+  }
 
   if (!user || !password) {
     if (production) {
@@ -43,7 +51,11 @@ function basicAuth(): AuthMiddleware | null {
       );
     }
 
-    return null;
+    if (allowUnauthenticated) return null;
+
+    throw new Error(
+      'Defina BULL_BOARD_USER e BULL_BOARD_PASSWORD; BULL_BOARD_ALLOW_UNAUTHENTICATED=true só é permitido no desenvolvimento local.',
+    );
   }
 
   return (request, response, next) => {
@@ -64,7 +76,7 @@ function basicAuth(): AuthMiddleware | null {
       }
     }
 
-    response.setHeader('WWW-Authenticate', 'Basic realm="ZENφ Bull Board"');
+    response.setHeader('WWW-Authenticate', 'Basic realm="ZENPHI Bull Board"');
     response.status(401).json({
       statusCode: 401,
       message: 'Autenticação necessária.',

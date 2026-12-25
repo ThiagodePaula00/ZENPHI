@@ -8,22 +8,29 @@ import {
   UPLOADS_QUEUE,
 } from '../queue/queue.constants.js';
 import { UPLOAD_WORKER_OPTIONS } from '../queue/worker.options.js';
-import { ImageProcessingService } from './image-processing.service.js';
+import {
+  ImageProcessingService,
+  UploadDiscardedError,
+} from './image-processing.service.js';
 import {
   ALLOWED_IMAGE_MIMES,
-  uploadMaxBytes,
   type AllowedImageMime,
   type StoredUpload,
   type UploadMode,
 } from './uploads.config.js';
+import {
+  isValidTempUploadFile,
+  UploadTempService,
+} from './upload-temp.service.js';
 
 type UploadJobPayload = {
-  buffer: string;
+  file: string;
   detectedMime: AllowedImageMime;
   mode: UploadMode;
+  expiresAt: number;
 };
 
-const PAYLOAD_KEYS = ['buffer', 'detectedMime', 'mode'];
+const PAYLOAD_KEYS = ['file', 'detectedMime', 'mode', 'expiresAt'];
 
 function parseUploadJob(data: unknown): UploadJobPayload | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
@@ -38,11 +45,7 @@ function parseUploadJob(data: unknown): UploadJobPayload | null {
     return null;
   }
 
-  if (typeof record.buffer !== 'string' || record.buffer.length === 0) {
-    return null;
-  }
-
-  if (record.buffer.length > Math.ceil((uploadMaxBytes() * 4) / 3) + 4) {
+  if (typeof record.file !== 'string' || !isValidTempUploadFile(record.file)) {
     return null;
   }
 
@@ -57,10 +60,19 @@ function parseUploadJob(data: unknown): UploadJobPayload | null {
     return null;
   }
 
+  if (
+    typeof record.expiresAt !== 'number' ||
+    !Number.isSafeInteger(record.expiresAt) ||
+    record.expiresAt <= 0
+  ) {
+    return null;
+  }
+
   return {
-    buffer: record.buffer,
+    file: record.file,
     detectedMime: record.detectedMime as AllowedImageMime,
     mode: record.mode,
+    expiresAt: record.expiresAt,
   };
 }
 
@@ -85,7 +97,10 @@ function errorMessage(error: HttpException): string {
 export class UploadProcessor extends WorkerHost {
   private readonly logger = new Logger(UploadProcessor.name);
 
-  constructor(private readonly images: ImageProcessingService) {
+  constructor(
+    private readonly images: ImageProcessingService,
+    private readonly temp: UploadTempService,
+  ) {
     super();
   }
 
@@ -100,22 +115,57 @@ export class UploadProcessor extends WorkerHost {
       throw new UnrecoverableError('Invalid upload job payload');
     }
 
+    const tempFile = payload.file;
+    const expired = () => Date.now() > payload.expiresAt;
+    let keepTempForRetry = false;
+
     try {
-      return await this.images.processAndStore(
-        {
-          buffer: Buffer.from(payload.buffer, 'base64'),
-          detectedMime: payload.detectedMime,
-        },
-        payload.mode,
-      );
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw new UnrecoverableError(
-          `${INVALID_IMAGE_PREFIX}${errorMessage(error)}`,
-        );
+      if (expired()) {
+        throw new UnrecoverableError('Upload expired');
       }
 
-      throw error;
+      const buffer = await this.temp.read(tempFile);
+
+      if (!buffer) {
+        throw new UnrecoverableError('Upload expired or missing');
+      }
+
+      if (expired()) {
+        throw new UnrecoverableError('Upload expired');
+      }
+
+      try {
+        return await this.images.processAndStore(
+          {
+            buffer,
+            detectedMime: payload.detectedMime,
+          },
+          payload.mode,
+          { shouldDiscard: expired },
+        );
+      } catch (error) {
+        if (error instanceof UploadDiscardedError) {
+          throw new UnrecoverableError('Upload expired');
+        }
+
+        if (error instanceof HttpException) {
+          throw new UnrecoverableError(
+            `${INVALID_IMAGE_PREFIX}${errorMessage(error)}`,
+          );
+        }
+
+        // Keep the temp file only when BullMQ will retry this job.
+        const attempts = job.opts.attempts ?? 1;
+        keepTempForRetry =
+          !(error instanceof UnrecoverableError) &&
+          job.attemptsMade + 1 < attempts;
+
+        throw error;
+      }
+    } finally {
+      if (!keepTempForRetry) {
+        await this.temp.remove(tempFile).catch(() => undefined);
+      }
     }
   }
 

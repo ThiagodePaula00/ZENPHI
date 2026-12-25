@@ -29,9 +29,14 @@ export const UPLOAD_JOB = 'process-image';
 /** Prefix for validation errors that must not be retried by the worker. */
 export const INVALID_IMAGE_PREFIX = 'invalid-image:';
 
+/**
+ * Image jobs carry only a random temp filename, never the image bytes.
+ * Completed metadata is kept briefly so a timed-out request can remove a late
+ * saved file; failed jobs are also kept briefly for debugging.
+ */
 export const UPLOAD_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: 'exponential' as const, delay: 5_000 },
-  removeOnComplete: { age: 3600, count: 100 },
-  removeOnFail: { age: 7 * 24 * 3600 },
+  removeOnComplete: { age: 60, count: 20 },
+  removeOnFail: { age: 5 * 60, count: 20 },
 };

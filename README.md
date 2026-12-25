@@ -57,9 +57,11 @@ still uses `resend.dev`.
 Bull Board shows the `emails` and `uploads` queues (waiting, active, delayed,
 completed and failed jobs, retries and job payloads) at
 `http://127.0.0.1:3004`. It runs in its own container (`app-bullboard`) and is
-published only on the loopback interface. Set `BULL_BOARD_USER` and
-`BULL_BOARD_PASSWORD` in `backend/.env` to enable HTTP Basic auth; both are
-required when `NODE_ENV=production`. In production run the same image with
+published only on the loopback interface. HTTP Basic auth is enabled when
+`BULL_BOARD_USER` and `BULL_BOARD_PASSWORD` are set; both are required in
+production and when only one is set. Without credentials Bull Board refuses to
+start unless `BULL_BOARD_ALLOW_UNAUTHENTICATED=true`, which docker compose sets
+only for local development. In production run the same image with
 `node dist/bullboard.js`.
 
 ## Recently viewed products
@@ -81,8 +83,14 @@ Sharp and stores WebP files in `UPLOAD_DIR` (mounted as the shared `uploads-data
 volume in both `app-backend` and `app-worker`; with S3/R2 configured, the worker
 writes to the bucket). The API serves them at `/uploads/:filename`, and the
 frontend proxies them at `/api/uploads/:filename`. `frontend/public` keeps only
-the icon and logo. If `app-worker` is stopped, upload requests fail with 503
-after `UPLOAD_JOB_TIMEOUT_MS`.
+the icon and logo. The API writes the image to a shared temp folder
+(`UPLOAD_TMP_DIR`, default `UPLOAD_DIR/.upload-tmp`) and sends only the random
+temp filename, MIME type, mode and expiry time to the queue; image bytes never
+go to Redis. The worker always deletes the temp file after processing. Jobs
+carry no image data: completed metadata stays 60 seconds (max 20) and failed
+jobs stay 5 minutes (max 20). If `app-worker` is stopped, upload requests fail
+with 503 after `UPLOAD_JOB_TIMEOUT_MS`; the API removes the queued job and temp
+file, and a late job past its expiry is discarded before saving any output.
 
 The seed creates the sample catalog without images by default and never deletes
 images already uploaded. To load images from an external folder, set

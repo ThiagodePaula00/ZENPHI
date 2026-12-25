@@ -16,6 +16,7 @@ import {
   UploadRateLimitGuard,
   UploadRateLimiter,
 } from './upload-rate-limiter.service.js';
+import { UploadTempService } from './upload-temp.service.js';
 import { UploadsController } from './uploads.controller.js';
 import { UploadsQueue } from './uploads.queue.js';
 import { UploadsService } from './uploads.service.js';
@@ -44,6 +45,7 @@ import { configInt, DEFAULT_UPLOAD_MAX_BYTES } from './uploads.config.js';
   providers: [
     UploadsService,
     UploadsQueue,
+    UploadTempService,
     ImageProcessingService,
     StorageService,
     ParseImagePipe,
@@ -52,6 +54,7 @@ import { configInt, DEFAULT_UPLOAD_MAX_BYTES } from './uploads.config.js';
   ],
   exports: [
     UploadsService,
+    UploadTempService,
     ImageProcessingService,
     StorageService,
     ParseImagePipe,
