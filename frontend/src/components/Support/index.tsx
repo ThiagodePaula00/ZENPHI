@@ -3,6 +3,8 @@
 import { IconBrandInstagram, IconBrandTiktok } from "@tabler/icons-react";
 import { useState, type FormEvent } from "react";
 
+import { ApiError, apiFetch } from "../../lib/auth";
+
 const supportLinks = [
   "Fale conosco",
   "Dúvidas frequentes",
@@ -12,11 +14,39 @@ const supportLinks = [
 ];
 
 export default function Support() {
-  const [submitted, setSubmitted] = useState(false);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
 
-  function handleNewsletterSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleNewsletterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitted(true);
+
+    if (busy) return;
+
+    setBusy(true);
+    setMessage(null);
+
+    try {
+      const result = await apiFetch<{ message: string }>(
+        "/newsletter/subscribe",
+        { method: "POST", body: { email: email.trim() } },
+      );
+      setMessage({ tone: "ok", text: result.message });
+      setEmail("");
+    } catch (caught) {
+      setMessage({
+        tone: "error",
+        text:
+          caught instanceof ApiError
+            ? caught.message
+            : "Não foi possível concluir a inscrição.",
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -54,22 +84,27 @@ export default function Support() {
               autoComplete="email"
               placeholder="Digite seu e-mail"
               required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
               className="h-12 min-w-0 flex-1 rounded-sm border border-foreground/30 bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/70 focus:border-foreground"
             />
             <button
               type="submit"
-              className="h-12 cursor-pointer rounded-sm border border-foreground bg-foreground px-6 text-xs uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+              disabled={busy}
+              className="h-12 cursor-pointer rounded-sm border border-foreground bg-foreground px-6 text-xs uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Cadastrar
+              {busy ? "Enviando..." : "Cadastrar"}
             </button>
           </div>
           <p
-            className="mt-2 min-h-5 text-xs text-foreground-muted"
+            className={`mt-2 min-h-5 text-xs ${
+              message?.tone === "error"
+                ? "text-red-600"
+                : "text-foreground-muted"
+            }`}
             aria-live="polite"
           >
-            {submitted
-              ? "Prévia: a inscrição ainda não está conectada a uma newsletter."
-              : " "}
+            {message ? message.text : " "}
           </p>
         </form>
       </div>

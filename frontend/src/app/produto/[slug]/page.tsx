@@ -122,7 +122,7 @@ export default async function ProductPage({ params }: PageProps) {
                   ) : null}
                 </div>
 
-                <ProductPurchase key={product.slug} variants={product.variants} />
+                <ProductPurchase key={product.slug} productId={product.id} variants={product.variants} />
 
                 <div className="mt-8 border-y border-border">
                   <details className="group border-b border-border py-3">

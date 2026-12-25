@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ApiError, apiFetch, useAuth } from "../../lib/auth";
 import { setBagCount } from "../../lib/bag";
@@ -11,6 +11,7 @@ import { useProductColor } from "../ProductColor";
 import type { ProductVariantOption } from "../ProductColor";
 
 type ProductPurchaseProps = {
+  productId: string;
   variants: ProductVariantOption[];
 };
 
@@ -18,14 +19,24 @@ type CartResponse = {
   itemCount: number;
 };
 
-export default function ProductPurchase({ variants }: ProductPurchaseProps) {
+export default function ProductPurchase({
+  productId,
+  variants,
+}: ProductPurchaseProps) {
   const shared = useProductColor();
   const pathname = usePathname();
   const router = useRouter();
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [buying, setBuying] = useState(false);
+  const [alertEmailInput, setAlertEmailInput] = useState<string | null>(null);
+  const alertEmail = alertEmailInput ?? user?.email ?? "";
+  const [alertBusy, setAlertBusy] = useState(false);
+  const [alertMessage, setAlertMessage] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -50,6 +61,7 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
 
   const stock = selected?.stockQuantity ?? 0;
   const available = selected !== null;
+  const anyStock = variants.some((variant) => variant.stockQuantity > 0);
 
   const stockLabel = !available
     ? "Esgotado neste tamanho"
@@ -90,6 +102,33 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function requestStockAlert(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (alertBusy || !alertEmail.trim()) return;
+
+    setAlertBusy(true);
+    setAlertMessage(null);
+
+    try {
+      const result = await apiFetch<{ message: string }>(
+        "/newsletter/stock-alerts",
+        { method: "POST", body: { productId, email: alertEmail.trim() } },
+      );
+      setAlertMessage({ tone: "ok", text: result.message });
+    } catch (caught) {
+      setAlertMessage({
+        tone: "error",
+        text:
+          caught instanceof ApiError
+            ? caught.message
+            : "Não foi possível salvar seu aviso.",
+      });
+    } finally {
+      setAlertBusy(false);
     }
   }
 
@@ -208,6 +247,50 @@ export default function ProductPurchase({ variants }: ProductPurchaseProps) {
       <p className="mt-6 text-[0.62rem] uppercase tracking-[0.14em] text-foreground-muted">
         {stockLabel}
       </p>
+
+      {!anyStock ? (
+        <form
+          className="mt-4 flex flex-col gap-2 rounded-sm border border-border p-4"
+          onSubmit={(event) => void requestStockAlert(event)}
+        >
+          <p className="text-xs leading-5 text-foreground-muted">
+            Este produto está esgotado. Deixe seu e-mail para avisarmos quando
+            voltar ao estoque.
+          </p>
+          <label className="sr-only" htmlFor={`stock-alert-${productId}`}>
+            Seu e-mail
+          </label>
+          <input
+            id={`stock-alert-${productId}`}
+            type="email"
+            autoComplete="email"
+            placeholder="Digite seu e-mail"
+            required
+            value={alertEmail}
+            onChange={(event) => setAlertEmailInput(event.target.value)}
+            className="h-11 min-w-0 rounded-sm border border-foreground/30 bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/70 focus:border-foreground"
+          />
+          <button
+            className="flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            type="submit"
+            disabled={alertBusy}
+          >
+            {alertBusy ? "Enviando..." : "Avise-me quando voltar"}
+          </button>
+          {alertMessage ? (
+            <p
+              className={`text-xs ${
+                alertMessage.tone === "error"
+                  ? "text-red-600"
+                  : "text-foreground-muted"
+              }`}
+              aria-live="polite"
+            >
+              {alertMessage.text}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
 
       <button
         className="mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
