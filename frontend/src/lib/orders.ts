@@ -69,6 +69,8 @@ export type OrderDetail = {
   paymentProvider: string;
   subtotalCents: number;
   totalCents: number;
+  couponCode: string | null;
+  discountCents: number;
   currency: string;
   paidAt: string | null;
   canceledAt: string | null;
@@ -195,7 +197,7 @@ export function nextTrackingLabel(status: OrderStatus): string | null {
 }
 
 export async function checkoutOrder(
-  body: { method: PaymentMethod; card?: unknown },
+  body: { method: PaymentMethod; card?: unknown; couponCode?: string },
   idempotencyKey: string,
 ): Promise<CheckoutResult> {
   return apiFetch<CheckoutResult>("/orders/checkout", {

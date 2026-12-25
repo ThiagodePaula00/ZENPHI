@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { publicUploadUrl, type ProductSize } from "../../lib/api";
 import { ApiError, apiFetch, useAuth } from "../../lib/auth";
@@ -45,6 +45,14 @@ export default function Checkout() {
   const [provider, setProvider] = useState<string>("simulated");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<{
+    code: string;
+    discountCents: number;
+    totalCents: number;
+  } | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const idempotencyKey = useRef<string>(newKey());
 
   useEffect(() => {
@@ -81,6 +89,35 @@ export default function Checkout() {
     };
   }, [status, router]);
 
+  async function applyCoupon(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const code = couponInput.trim();
+    if (!code || couponBusy) return;
+
+    setCouponBusy(true);
+    setCouponError(null);
+
+    try {
+      const result = await apiFetch<{
+        code: string;
+        discountCents: number;
+        totalCents: number;
+      }>("/orders/coupon-preview", { method: "POST", body: { code } });
+      setCoupon(result);
+      setCouponInput("");
+    } catch (caught) {
+      setCoupon(null);
+      setCouponError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Não foi possível aplicar o cupom.",
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
   async function pay(input: { method: PaymentMethod; card?: unknown }) {
     if (busy) return;
 
@@ -91,6 +128,7 @@ export default function Checkout() {
         {
           method: input.method,
           ...(input.card ? { card: input.card } : {}),
+          ...(coupon ? { couponCode: coupon.code } : {}),
         },
         idempotencyKey.current,
       );
@@ -186,11 +224,72 @@ export default function Checkout() {
           ))}
         </ul>
 
-        <div className="mt-5 flex items-baseline justify-between gap-4">
-          <span className="text-[0.65rem] uppercase tracking-[0.16em] text-foreground-muted">
-            Total
-          </span>
-          <span className="text-lg">{formatPrice(cart.totalCents)}</span>
+        <div className="mt-5 border-t border-border pt-4">
+          <label
+            className="mb-1 block text-[0.58rem] uppercase tracking-[0.18em] text-foreground-muted"
+            htmlFor="checkout-coupon"
+          >
+            Cupom de desconto
+          </label>
+          {coupon ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>
+                Cupom <strong>{coupon.code}</strong> aplicado
+              </span>
+              <button
+                className="cursor-pointer text-[0.62rem] uppercase tracking-[0.14em] text-foreground-muted underline underline-offset-4 hover:text-foreground"
+                type="button"
+                onClick={() => {
+                  setCoupon(null);
+                  setCouponError(null);
+                }}
+              >
+                Remover
+              </button>
+            </div>
+          ) : (
+            <form className="flex gap-2" onSubmit={applyCoupon}>
+              <input
+                id="checkout-coupon"
+                className="min-h-10 min-w-0 flex-1 rounded-sm border border-border bg-transparent px-3 text-sm uppercase text-foreground outline-none transition-colors focus:border-foreground"
+                value={couponInput}
+                maxLength={40}
+                placeholder="Digite o código"
+                onChange={(event) => setCouponInput(event.target.value)}
+              />
+              <button
+                className="flex min-h-10 cursor-pointer items-center justify-center rounded-full border border-foreground bg-transparent px-4 text-[0.6rem] uppercase tracking-[0.16em] text-foreground transition-colors hover:bg-foreground hover:text-background disabled:cursor-not-allowed disabled:opacity-40"
+                type="submit"
+                disabled={couponBusy || couponInput.trim().length < 3}
+              >
+                {couponBusy ? "Aplicando..." : "Aplicar"}
+              </button>
+            </form>
+          )}
+          {couponError ? (
+            <p className="mt-2 text-xs text-red-600" role="alert">
+              {couponError}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="mt-5 flex flex-col gap-2 border-t border-border pt-4">
+          {coupon ? (
+            <div className="flex items-baseline justify-between gap-4 text-sm">
+              <span className="text-foreground-muted">
+                Desconto ({coupon.code})
+              </span>
+              <span>-{formatPrice(coupon.discountCents)}</span>
+            </div>
+          ) : null}
+          <div className="flex items-baseline justify-between gap-4">
+            <span className="text-[0.65rem] uppercase tracking-[0.16em] text-foreground-muted">
+              Total
+            </span>
+            <span className="text-lg">
+              {formatPrice(coupon ? coupon.totalCents : cart.totalCents)}
+            </span>
+          </div>
         </div>
       </section>
 

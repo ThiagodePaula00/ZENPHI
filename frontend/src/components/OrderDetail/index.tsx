@@ -510,11 +510,21 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
           ))}
         </ul>
 
-        <div className="mt-4 flex items-baseline justify-between gap-4">
-          <span className="text-[0.65rem] uppercase tracking-[0.16em] text-foreground-muted">
-            Total
-          </span>
-          <span className="text-lg">{formatPrice(order.totalCents)}</span>
+        <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
+          {order.discountCents > 0 ? (
+            <div className="flex items-baseline justify-between gap-4 text-sm">
+              <span className="text-foreground-muted">
+                Desconto{order.couponCode ? ` (${order.couponCode})` : ""}
+              </span>
+              <span>-{formatPrice(order.discountCents)}</span>
+            </div>
+          ) : null}
+          <div className="flex items-baseline justify-between gap-4">
+            <span className="text-[0.65rem] uppercase tracking-[0.16em] text-foreground-muted">
+              Total
+            </span>
+            <span className="text-lg">{formatPrice(order.totalCents)}</span>
+          </div>
         </div>
       </section>
 
