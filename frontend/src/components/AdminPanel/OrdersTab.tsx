@@ -18,6 +18,7 @@ import {
 import { onOrderEvent } from "../../lib/socket";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
 import OrderProgress from "../OrderProgress";
+import AdminSelect from "./AdminSelect";
 
 const primaryButton =
   "flex min-h-10 cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.6rem] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40";
@@ -476,25 +477,22 @@ export default function OrdersTab({
           placeholder="Código, cliente ou e-mail"
           onChange={(event) => setDraftQuery(event.target.value)}
         />
-        <label className="sr-only" htmlFor="admin-orders-status">
-          Filtrar por status
-        </label>
-        <select
+        <AdminSelect
           id="admin-orders-status"
-          className={inputClass}
+          ariaLabel="Filtrar por status"
           value={statusFilter}
-          onChange={(event) => {
+          options={[
+            { value: "", label: "Todos os status" },
+            ...ORDER_STATUSES.map((value) => ({
+              value,
+              label: ORDER_STATUS_LABELS[value],
+            })),
+          ]}
+          onChange={(value) => {
             setPage(1);
-            setStatusFilter(event.target.value);
+            setStatusFilter(value);
           }}
-        >
-          <option value="">Todos os status</option>
-          {ORDER_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {ORDER_STATUS_LABELS[value]}
-            </option>
-          ))}
-        </select>
+        />
         <button className={outlineButton} type="submit">
           Buscar
         </button>
