@@ -4,9 +4,11 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconHome,
+  IconMail,
   IconPackage,
   IconPlus,
   IconShirt,
+  IconTicket,
   IconTrash,
   IconUpload,
   IconUser,
@@ -25,9 +27,17 @@ import { formatPrice } from "../../lib/catalog";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
 import { AccountDetails } from "../AccountPanel";
 import AdminSelect from "./AdminSelect";
+import CouponsTab from "./CouponsTab";
+import NewsletterTab from "./NewsletterTab";
 import OrdersTab from "./OrdersTab";
 
-type AdminTab = "products" | "home" | "orders" | "account";
+type AdminTab =
+  | "products"
+  | "home"
+  | "orders"
+  | "coupons"
+  | "newsletter"
+  | "account";
 type ProductStatus = "draft" | "active" | "archived";
 type ProductCategory =
   | "camisetas"
@@ -130,6 +140,22 @@ function inputFromCents(cents: number | null): string {
   return cents === null ? "" : (cents / 100).toFixed(2);
 }
 
+function priceWithDiscount(originalValue: string, pctValue: string): string | null {
+  const originalCents = centsFromInput(originalValue);
+  const pct = Number(pctValue.trim().replace(",", "."));
+
+  if (
+    originalCents <= 0 ||
+    !Number.isFinite(pct) ||
+    pct <= 0 ||
+    pct >= 100
+  ) {
+    return null;
+  }
+
+  return (Math.round((originalCents * (100 - pct)) / 100) / 100).toFixed(2);
+}
+
 function publicImageSrc(url: string): string {
   return url.startsWith("/uploads/")
     ? url.replace("/uploads/", "/api/uploads/")
@@ -177,6 +203,18 @@ function ProductForm({
   const [comparePrice, setComparePrice] = useState(
     inputFromCents(initial?.compareAtPriceCents ?? null),
   );
+  const [discountPct, setDiscountPct] = useState(
+    initial?.compareAtPriceCents && initial.compareAtPriceCents > initial.priceCents
+      ? String(
+          Math.round(
+            ((initial.compareAtPriceCents - initial.priceCents) /
+              initial.compareAtPriceCents) *
+              100,
+          ),
+        )
+      : "",
+  );
+  const [sendToNewsletter, setSendToNewsletter] = useState(false);
   const [isFeatured, setIsFeatured] = useState(initial?.isFeatured ?? false);
   const [status, setStatus] = useState<ProductStatus>(
     initial?.status ?? "active",
@@ -269,17 +307,34 @@ function ProductForm({
       return;
     }
 
+    const priceCents = centsFromInput(price);
+    const compareAtPriceCents = comparePrice.trim()
+      ? centsFromInput(comparePrice)
+      : null;
+
+    if (priceCents <= 0) {
+      notifyError("Informe o preço com desconto.");
+      return;
+    }
+    if (compareAtPriceCents !== null && compareAtPriceCents <= priceCents) {
+      notifyError("O preço original precisa ser maior que o preço com desconto.");
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       slug: slug.trim() || undefined,
       description: description.trim(),
       category,
-      priceCents: centsFromInput(price),
-      compareAtPriceCents: comparePrice.trim()
-        ? centsFromInput(comparePrice)
-        : null,
+      priceCents,
+      compareAtPriceCents,
       isFeatured,
       status,
+      sendToNewsletter: initial
+        ? undefined
+        : sendToNewsletter && status === "active"
+          ? true
+          : undefined,
       variants: variants.map((variant) => ({
         id: variant.id,
         size: variant.size,
@@ -302,6 +357,9 @@ function ProductForm({
         initial ? `/admin/products/${initial.id}` : "/admin/products",
         { method: initial ? "PATCH" : "POST", body: payload },
       );
+      if (!initial && sendToNewsletter && status === "active") {
+        notifySuccess("Produto criado e enviado para a newsletter.");
+      }
       onSaved();
     } catch (caught) {
       notifyError(errorText(caught, "Não foi possível salvar o produto."));
@@ -352,12 +410,43 @@ function ProductForm({
           <textarea id="admin-product-description" className={`${inputClass} min-h-24 py-2`} value={description} maxLength={5000} onChange={(e) => setDescription(e.target.value)} />
         </div>
         <div>
-          <label className={labelClass} htmlFor="admin-product-price">Preço (R$)</label>
-          <input id="admin-product-price" className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
+          <label className={labelClass} htmlFor="admin-product-compare">Preço original (R$)</label>
+          <input
+            id="admin-product-compare"
+            className={inputClass}
+            inputMode="decimal"
+            placeholder="opcional"
+            value={comparePrice}
+            onChange={(e) => {
+              const value = e.target.value;
+              setComparePrice(value);
+              const next = priceWithDiscount(value, discountPct);
+              if (next) setPrice(next);
+            }}
+          />
         </div>
         <div>
-          <label className={labelClass} htmlFor="admin-product-compare">Preço comparativo (R$)</label>
-          <input id="admin-product-compare" className={inputClass} inputMode="decimal" value={comparePrice} onChange={(e) => setComparePrice(e.target.value)} />
+          <label className={labelClass} htmlFor="admin-product-discount">Desconto (%)</label>
+          <input
+            id="admin-product-discount"
+            className={inputClass}
+            type="number"
+            min={0}
+            max={99}
+            step={1}
+            placeholder="0"
+            value={discountPct}
+            onChange={(e) => {
+              const value = e.target.value;
+              setDiscountPct(value);
+              const next = priceWithDiscount(comparePrice, value);
+              if (next) setPrice(next);
+            }}
+          />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="admin-product-price">Preço com desconto (R$)</label>
+          <input id="admin-product-price" className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
         </div>
         <div>
           <label className={labelClass} htmlFor="admin-product-status">Status</label>
@@ -373,6 +462,21 @@ function ProductForm({
           <input className="size-4 accent-foreground" type="checkbox" checked={isFeatured} onChange={(e) => setIsFeatured(e.target.checked)} />
           Destaque na loja
         </label>
+        {!initial ? (
+          <label
+            className="flex items-center gap-2 self-end pb-2 text-sm"
+            title={status !== "active" ? "Só produtos ativos vão para a newsletter." : undefined}
+          >
+            <input
+              className="size-4 accent-foreground"
+              type="checkbox"
+              checked={status === "active" && sendToNewsletter}
+              disabled={status !== "active"}
+              onChange={(e) => setSendToNewsletter(e.target.checked)}
+            />
+            Enviar para newsletter
+          </label>
+        ) : null}
       </div>
 
       <section>
@@ -1314,6 +1418,8 @@ const TABS: { value: AdminTab; label: string; Icon: typeof IconShirt }[] = [
   { value: "products", label: "Produtos", Icon: IconShirt },
   { value: "home", label: "Home", Icon: IconHome },
   { value: "orders", label: "Pedidos", Icon: IconPackage },
+  { value: "coupons", label: "Cupons", Icon: IconTicket },
+  { value: "newsletter", label: "Newsletter", Icon: IconMail },
   { value: "account", label: "Conta", Icon: IconUser },
 ];
 
@@ -1372,13 +1478,13 @@ export default function AdminPanel() {
   return (
     <div className="flex flex-col gap-6 text-left sm:gap-8">
       <div
-        className="relative grid grid-cols-4 gap-1 rounded-md border border-border p-1"
+        className="relative grid grid-cols-6 gap-1 rounded-md border border-border p-1"
         role="tablist"
         aria-label="Seções do painel administrativo"
       >
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-1 z-0 w-[calc(25%_-_0.3125rem)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          className="pointer-events-none absolute top-1 bottom-1 left-1 z-0 w-[calc(16.6667%_-_0.2917rem)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
           style={{ transform: `translateX(calc(${activeIndex * 100}% + ${activeIndex * 0.25}rem))` }}
         />
         {TABS.map(({ value, label, Icon }) => (
@@ -1404,6 +1510,8 @@ export default function AdminPanel() {
         {tab === "products" ? <ProductsTab /> : null}
         {tab === "home" ? <HomeTab /> : null}
         {tab === "orders" ? <OrdersTab openOrder={openOrder} /> : null}
+        {tab === "coupons" ? <CouponsTab /> : null}
+        {tab === "newsletter" ? <NewsletterTab /> : null}
         {tab === "account" ? <AccountDetails /> : null}
       </div>
     </div>
