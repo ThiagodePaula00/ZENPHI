@@ -244,7 +244,15 @@ export default function CouponsTab() {
         </div>
         <div>
           <span className={labelClass}>Tipo de desconto</span>
-          <div className="grid grid-cols-2 gap-1 rounded-sm border border-border p-1">
+          <div className="relative grid grid-cols-2 gap-1 rounded-sm border border-border p-1">
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.375rem)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                discountType === "fixed"
+                  ? "translate-x-[calc(100%+0.25rem)]"
+                  : "translate-x-0"
+              }`}
+            />
             {(
               [
                 { value: "percent", label: "Percentual" },
@@ -253,9 +261,9 @@ export default function CouponsTab() {
             ).map((option) => (
               <button
                 key={option.value}
-                className={`min-h-8 cursor-pointer rounded-sm text-[0.58rem] uppercase tracking-[0.12em] transition-colors ${
+                className={`relative z-10 min-h-8 cursor-pointer rounded-sm text-[0.58rem] uppercase tracking-[0.12em] transition-colors duration-300 ${
                   discountType === option.value
-                    ? "bg-foreground text-background"
+                    ? "text-background"
                     : "text-foreground-muted hover:text-foreground"
                 }`}
                 type="button"

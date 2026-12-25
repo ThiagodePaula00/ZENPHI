@@ -1491,17 +1491,18 @@ export default function AdminPanel() {
           <button
             key={value}
             id={`admin-tab-${value}`}
-            className={`relative z-10 flex min-h-10 cursor-pointer items-center justify-center gap-1 rounded-sm px-1 text-[0.5rem] uppercase tracking-[0.04em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground min-[520px]:gap-2 min-[520px]:px-0 min-[520px]:text-[0.64rem] min-[520px]:tracking-[0.18em] ${
+            className={`relative z-10 flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-1 text-[0.64rem] uppercase tracking-[0.18em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:px-0 ${
               tab === value ? "text-background" : "text-foreground-muted hover:text-foreground"
             }`}
             type="button"
             role="tab"
+            aria-label={label}
             aria-selected={tab === value}
             aria-controls={`admin-panel-${value}`}
             onClick={() => setTab(value)}
           >
-            <Icon className="hidden size-4 min-[520px]:block" stroke={1.75} aria-hidden="true" />
-            {label}
+            <Icon className="size-4 shrink-0" stroke={1.75} aria-hidden="true" />
+            <span className="hidden min-[520px]:inline">{label}</span>
           </button>
         ))}
       </div>
