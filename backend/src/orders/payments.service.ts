@@ -45,6 +45,9 @@ type ApplyInput = {
   event: { id: string; type: string } | null;
 };
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type ApplyOutcome =
   | { kind: 'already_processed' }
   | { kind: 'missing' }
@@ -196,12 +199,15 @@ export class PaymentsService {
           nextStatus = 'pending';
         }
 
-        const failureCode =
-          input.status === 'failed' ? (input.failureCode ?? 'payment_failed') : null;
-        const failureMessage =
-          input.status === 'failed'
-            ? (input.failureMessage ?? 'Pagamento recusado.')
-            : null;
+        const applyFailure =
+          input.status === 'failed' && nextStatus === 'failed';
+        const clearFailure = nextStatus === 'succeeded';
+        const failureCode = applyFailure
+          ? (input.failureCode ?? 'payment_failed')
+          : null;
+        const failureMessage = applyFailure
+          ? (input.failureMessage ?? 'Pagamento recusado.')
+          : null;
 
         await manager.query(
           `UPDATE payments
@@ -210,8 +216,8 @@ export class PaymentsService {
                   action_type = COALESCE($4, action_type),
                   action_code = COALESCE($5, action_code),
                   card_last4 = COALESCE($6, card_last4),
-                  failure_code = CASE WHEN $9 THEN $7 ELSE failure_code END,
-                  failure_message = CASE WHEN $9 THEN $8 ELSE failure_message END,
+                  failure_code = CASE WHEN $9 THEN $7 WHEN $10 THEN NULL ELSE failure_code END,
+                  failure_message = CASE WHEN $9 THEN $8 WHEN $10 THEN NULL ELSE failure_message END,
                   updated_at = now()
             WHERE id = $1`,
           [
@@ -223,7 +229,8 @@ export class PaymentsService {
             input.cardLast4,
             failureCode,
             failureMessage,
-            input.status === 'failed',
+            applyFailure,
+            clearFailure,
           ],
         );
 
@@ -442,6 +449,13 @@ export class PaymentsService {
 
     if (!orderId) {
       logEvent('warn', 'payment_webhook_without_reference', {
+        provider: 'mercadopago',
+      });
+      return { received: true };
+    }
+
+    if (!UUID_PATTERN.test(orderId)) {
+      logEvent('warn', 'payment_webhook_invalid_reference', {
         provider: 'mercadopago',
       });
       return { received: true };

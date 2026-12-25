@@ -633,29 +633,43 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   async advanceOrder(orderId: string, adminId: string): Promise<void> {
-    const userId = await this.dataSource.transaction((manager) =>
-      this.advanceInTransaction(manager, orderId),
-    );
+    // Same lock as cancelOrder: a paid order must not advance to shipped
+    // while a cancel is in progress and about to refund it.
+    const release = await this.locks.acquire('order-cancel', orderId);
 
-    if (!userId) {
-      throw new ConflictException('Este pedido não pode avançar de etapa.');
+    if (!release) {
+      throw new ConflictException(
+        'Já existe uma operação em andamento para este pedido. Aguarde.',
+      );
     }
 
-    const [updated] = (await this.dataSource.query('SELECT status FROM orders WHERE id = $1', [orderId])) as { status: OrderStatus }[];
-    const reviewTarget = updated?.status === 'delivered'
-      ? await this.reviewTargetForOrder(orderId)
-      : null;
-    this.gateway.emitOrderUpdated(orderId, userId, updated?.status, reviewTarget);
+    try {
+      const userId = await this.dataSource.transaction((manager) =>
+        this.advanceInTransaction(manager, orderId),
+      );
 
-    if (updated?.status === 'delivered') {
-      await enqueueOrderEmail(this.emailQueue, 'order-delivered', orderId);
+      if (!userId) {
+        throw new ConflictException('Este pedido não pode avançar de etapa.');
+      }
+
+      const [updated] = (await this.dataSource.query('SELECT status FROM orders WHERE id = $1', [orderId])) as { status: OrderStatus }[];
+      const reviewTarget = updated?.status === 'delivered'
+        ? await this.reviewTargetForOrder(orderId)
+        : null;
+      this.gateway.emitOrderUpdated(orderId, userId, updated?.status, reviewTarget);
+
+      if (updated?.status === 'delivered') {
+        await enqueueOrderEmail(this.emailQueue, 'order-delivered', orderId);
+      }
+
+      logEvent('info', 'admin_action', {
+        action: 'order.advance',
+        userId: adminId,
+        orderId,
+      });
+    } finally {
+      await release();
     }
-
-    logEvent('info', 'admin_action', {
-      action: 'order.advance',
-      userId: adminId,
-      orderId,
-    });
   }
 
   async addMessage(input: {
