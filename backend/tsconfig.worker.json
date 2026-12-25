@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "outDir": "./dist-worker",
+    "incremental": false
+  },
+  "include": ["src"]
+}

@@ -14,7 +14,6 @@ import { HealthController } from './health.controller.js';
 import { HomeModule } from './home/home.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PromotionsModule } from './promotions/promotions.module.js';
-import { JobsModule } from './queue/jobs.module.js';
 import { QueueModule } from './queue/queue.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -37,7 +36,6 @@ import { UploadsModule } from './uploads/uploads.module.js';
     ReviewsModule,
     QueueModule,
     EmailModule,
-    JobsModule,
   ],
   controllers: [AppController, HealthController],
 })

@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "outDir": "./dist-bullboard",
+    "incremental": false
+  },
+  "include": ["src/bullboard.ts"]
+}

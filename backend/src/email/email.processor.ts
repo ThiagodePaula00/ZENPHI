@@ -1,4 +1,4 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 
@@ -16,13 +16,14 @@ import {
   type EmailConfigValue,
 } from './email.service.js';
 import { ACCOUNT_DELETE_JOB, EMAIL_QUEUE } from '../queue/queue.constants.js';
+import { EMAIL_WORKER_OPTIONS } from '../queue/worker.options.js';
 
 /**
  * Queue worker. E-mail jobs carry internal IDs only: the worker loads the
  * current state, generates tokens when needed and renders the template.
  * The `account-delete` job runs the scheduled deletion at its due time.
  */
-@Processor(EMAIL_QUEUE, { concurrency: 3 })
+@Processor(EMAIL_QUEUE, EMAIL_WORKER_OPTIONS)
 export class EmailProcessor extends WorkerHost {
   private readonly logger = new Logger(EmailProcessor.name);
 
@@ -101,6 +102,13 @@ export class EmailProcessor extends WorkerHost {
     await this.accountDeletion.executeScheduled(
       payload.userId,
       payload.deletionId,
+    );
+  }
+
+  @OnWorkerEvent('failed')
+  onFailed(job: Job | undefined, error: Error): void {
+    this.logger.error(
+      `Email job failed: name=${job?.name ?? 'unknown'} id=${job?.id ?? 'unknown'} attempts=${job?.attemptsMade ?? 0} error=${error.name}`,
     );
   }
 }

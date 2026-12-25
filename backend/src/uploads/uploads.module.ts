@@ -7,14 +7,17 @@ import {
 import { memoryStorage } from 'multer';
 
 import { AuthModule } from '../auth/auth.module.js';
+import { QueueModule } from '../queue/queue.module.js';
 import { AdminUploadsController } from './admin-uploads.controller.js';
 import { ParseImagePipe } from './image-validation.pipe.js';
+import { ImageProcessingService } from './image-processing.service.js';
 import { StorageService } from './storage.service.js';
 import {
   UploadRateLimitGuard,
   UploadRateLimiter,
 } from './upload-rate-limiter.service.js';
 import { UploadsController } from './uploads.controller.js';
+import { UploadsQueue } from './uploads.queue.js';
 import { UploadsService } from './uploads.service.js';
 import { configInt, DEFAULT_UPLOAD_MAX_BYTES } from './uploads.config.js';
 
@@ -22,6 +25,7 @@ import { configInt, DEFAULT_UPLOAD_MAX_BYTES } from './uploads.config.js';
   imports: [
     ConfigModule,
     AuthModule,
+    QueueModule,
     MulterModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService): MulterModuleOptions => ({
@@ -39,11 +43,19 @@ import { configInt, DEFAULT_UPLOAD_MAX_BYTES } from './uploads.config.js';
   controllers: [UploadsController, AdminUploadsController],
   providers: [
     UploadsService,
+    UploadsQueue,
+    ImageProcessingService,
     StorageService,
     ParseImagePipe,
     UploadRateLimiter,
     UploadRateLimitGuard,
   ],
-  exports: [UploadsService, StorageService, ParseImagePipe, UploadRateLimitGuard],
+  exports: [
+    UploadsService,
+    ImageProcessingService,
+    StorageService,
+    ParseImagePipe,
+    UploadRateLimitGuard,
+  ],
 })
 export class UploadsModule {}

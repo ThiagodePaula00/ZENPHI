@@ -14,7 +14,7 @@ import {
 } from './uploads.config.js';
 
 // First line of defense: checks that the uploaded buffer really is JPEG, PNG or WebP
-// by its magic bytes. Dimensions and re-encoding happen in UploadsService.
+// by its magic bytes. Dimensions and re-encoding happen in the worker (ImageProcessingService).
 @Injectable()
 export class ParseImagePipe
   implements PipeTransform<UploadedFile | undefined, Promise<DetectedImageFile>>

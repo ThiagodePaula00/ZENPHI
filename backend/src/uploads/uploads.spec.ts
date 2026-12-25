@@ -14,8 +14,10 @@ import { AllExceptionsFilter } from '../common/all-exceptions.filter.js';
 import { AdminGuard } from '../auth/admin.guard.js';
 import { JwtAuthGuard, OriginGuard } from '../auth/guards.js';
 import { AdminUploadsController } from './admin-uploads.controller.js';
+import { ImageProcessingService } from './image-processing.service.js';
 import { ParseImagePipe } from './image-validation.pipe.js';
 import { StorageService } from './storage.service.js';
+import { UploadsQueue } from './uploads.queue.js';
 import {
   UploadRateLimitGuard,
   UploadRateLimiter,
@@ -84,9 +86,22 @@ describe('Uploads API', () => {
       controllers: [AdminUploadsController, UploadsController],
       providers: [
         UploadsService,
+        ImageProcessingService,
         StorageService,
         ParseImagePipe,
         UploadRateLimiter,
+        {
+          // Replaces Redis with an in-process queue that runs the worker logic.
+          provide: UploadsQueue,
+          inject: [ImageProcessingService],
+          useFactory: (images: ImageProcessingService) => ({
+            processAndStore: (input: {
+              buffer: Buffer;
+              detectedMime: 'image/jpeg' | 'image/png' | 'image/webp';
+              mode: 'default' | 'cutout';
+            }) => images.processAndStore(input, input.mode),
+          }),
+        },
       ],
     })
       .overrideGuard(JwtAuthGuard)

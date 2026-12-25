@@ -80,6 +80,64 @@ services:
     networks:
       - app-network
 
+  worker:
+    build:
+      context: ./backend
+      target: dev
+    container_name: app-worker
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: development
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      REDIS_URL: redis://redis:6379
+      # Local provider: no Mercado Pago credentials needed in development.
+      PAYMENT_PROVIDER: simulated
+    command: ["npm", "run", "start:worker:dev"]
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+      - uploads-data:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 1g
+    cpus: 1.0
+    networks:
+      - app-network
+
+  bullboard:
+    build:
+      context: ./backend
+      target: dev
+    container_name: app-bullboard
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: development
+      REDIS_URL: redis://redis:6379
+      BULL_BOARD_HOST: 0.0.0.0
+      BULL_BOARD_PORT: 3004
+    command: ["npm", "run", "start:bullboard:dev"]
+    ports:
+      # Monitoring stays local; set BULL_BOARD_USER/PASSWORD in production.
+      - "127.0.0.1:3004:3004"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 0.5
+    networks:
+      - app-network
+
   frontend:
     build:
       context: ./frontend
