@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -10,6 +11,7 @@ import { ProductImage } from '../database/entities/product-image.entity.js';
 import { ProductVariant } from '../database/entities/product-variant.entity.js';
 import { Product } from '../database/entities/product.entity.js';
 import type { ProductStatus } from '../database/enums.js';
+import { NewsletterService } from '../promotions/newsletter.service.js';
 import type {
   AdminImageDto,
   AdminListProductsDto,
@@ -112,6 +114,7 @@ export class AdminProductsService {
     @InjectRepository(ProductImage)
     private readonly images: Repository<ProductImage>,
     private readonly dataSource: DataSource,
+    private readonly newsletter: NewsletterService,
   ) {}
 
   async list(dto: AdminListProductsDto): Promise<{
@@ -219,6 +222,16 @@ export class AdminProductsService {
   }
 
   async create(dto: CreateProductDto): Promise<AdminProductDetail> {
+    if (
+      dto.compareAtPriceCents !== null &&
+      dto.compareAtPriceCents !== undefined &&
+      dto.compareAtPriceCents <= dto.priceCents
+    ) {
+      throw new BadRequestException(
+        'O preço original precisa ser maior que o preço com desconto.',
+      );
+    }
+
     try {
       const createdId = await this.dataSource.transaction(async (manager) => {
         const productRepo = manager.getRepository(Product);
@@ -259,7 +272,13 @@ export class AdminProductsService {
         return saved.id;
       });
 
-      return this.detail(createdId);
+      const detail = await this.detail(createdId);
+
+      if (dto.sendToNewsletter && detail.status === 'active') {
+        await this.newsletter.queueProductAnnouncement(createdId);
+      }
+
+      return detail;
     } catch (error) {
       if (error instanceof ConflictException) throw error;
       if (isUniqueViolation(error)) {
@@ -271,6 +290,8 @@ export class AdminProductsService {
 
   async update(id: string, dto: UpdateProductDto): Promise<AdminProductDetail> {
     try {
+      const hadStock = await this.hasAnyStock(id);
+
       await this.dataSource.transaction(async (manager) => {
         const productRepo = manager.getRepository(Product);
         const product = await productRepo.findOne({ where: { id } });
@@ -283,16 +304,24 @@ export class AdminProductsService {
             ? await this.resolveSlug(dto.slug, id, manager)
             : product.slug;
         const nextStatus = dto.status ?? product.status;
+        const nextPrice = dto.priceCents ?? product.priceCents;
+        const nextCompare =
+          dto.compareAtPriceCents !== undefined
+            ? dto.compareAtPriceCents
+            : product.compareAtPriceCents;
+
+        if (nextCompare !== null && nextCompare <= nextPrice) {
+          throw new BadRequestException(
+            'O preço original precisa ser maior que o preço com desconto.',
+          );
+        }
 
         product.name = nextName;
         product.slug = nextSlug;
         product.description = dto.description?.trim() ?? product.description;
         product.category = dto.category ?? product.category;
-        product.priceCents = dto.priceCents ?? product.priceCents;
-        product.compareAtPriceCents =
-          dto.compareAtPriceCents !== undefined
-            ? dto.compareAtPriceCents
-            : product.compareAtPriceCents;
+        product.priceCents = nextPrice;
+        product.compareAtPriceCents = nextCompare;
         product.isFeatured = dto.isFeatured ?? product.isFeatured;
         product.status = nextStatus;
         product.isActive = nextStatus === 'active';
@@ -320,7 +349,14 @@ export class AdminProductsService {
         }
       });
 
-      return this.detail(id);
+      const detail = await this.detail(id);
+      const hasStock = await this.hasAnyStock(id);
+
+      if (!hadStock && hasStock && detail.status === 'active') {
+        await this.newsletter.notifyBackInStock(id);
+      }
+
+      return detail;
     } catch (error) {
       if (error instanceof ConflictException) throw error;
       if (error instanceof NotFoundException) throw error;
@@ -341,6 +377,18 @@ export class AdminProductsService {
     await this.products.save(product);
 
     return this.detail(id);
+  }
+
+  private async hasAnyStock(productId: string): Promise<boolean> {
+    const rows = (await this.dataSource.query(
+      `SELECT EXISTS(
+         SELECT 1 FROM product_variants
+          WHERE product_id = $1 AND stock_quantity > 0
+       ) AS "hasStock"`,
+      [productId],
+    )) as { hasStock: boolean }[];
+
+    return Boolean(rows[0]?.hasStock);
   }
 
   private async resolveSlug(

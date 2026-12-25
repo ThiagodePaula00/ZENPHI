@@ -52,6 +52,12 @@ export class Order {
   @Column({ type: 'integer', name: 'total_cents' })
   totalCents!: number;
 
+  @Column({ type: 'varchar', length: 40, name: 'coupon_code', nullable: true })
+  couponCode!: string | null;
+
+  @Column({ type: 'integer', name: 'discount_cents', default: 0 })
+  discountCents!: number;
+
   @Column({ type: 'char', length: 3, default: 'BRL' })
   currency!: string;
 

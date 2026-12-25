@@ -394,6 +394,121 @@ export function orderDeliveredTemplate(
   };
 }
 
+export function newsletterProductTemplate(
+  productName: string,
+  priceLabel: string,
+  productLink: string,
+  unsubscribeLink: string,
+): EmailTemplate {
+  const safeName = escapeHtml(productName);
+  const safePrice = escapeHtml(priceLabel);
+  const subject = `Novidade no ZENφ: ${productName}`;
+  const footer =
+    'Você recebe este e-mail porque está inscrito na newsletter da ZENφ.';
+
+  return {
+    subject,
+    html: layout(
+      [
+        paragraph('Tem lançamento no ZENφ.'),
+        paragraph(
+          `<strong>${safeName}</strong> acabou de chegar por <strong>${safePrice}</strong>.`,
+        ),
+        button('Ver produto', productLink),
+        paragraph(
+          `<span style="font-size:12px;color:#777;">Não quer mais receber estes e-mails? <a href="${escapeHtml(unsubscribeLink)}" style="color:#555;">Descadastrar-se</a>.</span>`,
+        ),
+      ],
+      footer,
+    ),
+    text: plain([
+      'Tem lançamento no ZENφ.',
+      '',
+      `${productName} acabou de chegar por ${priceLabel}.`,
+      productLink,
+      '',
+      `Para descadastrar da newsletter: ${unsubscribeLink}`,
+    ]),
+  };
+}
+
+export function newsletterCouponTemplate(
+  code: string,
+  discountLabel: string,
+  minOrderLabel: string | null,
+  expiresLabel: string | null,
+  shopLink: string,
+  unsubscribeLink: string,
+): EmailTemplate {
+  const safeCode = escapeHtml(code);
+  const subject = `Cupom ZENφ: ${code}`;
+  const footer =
+    'Você recebe este e-mail porque está inscrito na newsletter da ZENφ.';
+  const conditions = [
+    `Desconto: ${escapeHtml(discountLabel)}.`,
+    ...(minOrderLabel
+      ? [`Valor mínimo de compra: ${escapeHtml(minOrderLabel)}.`]
+      : []),
+    ...(expiresLabel ? [`Válido até ${escapeHtml(expiresLabel)}.`] : []),
+  ];
+
+  return {
+    subject,
+    html: layout(
+      [
+        paragraph('Tem cupom novo para a sua próxima compra.'),
+        paragraph(
+          `<strong style="display:inline-block;font-size:22px;letter-spacing:0.12em;padding:10px 16px;border:1px dashed #111;border-radius:8px;">${safeCode}</strong>`,
+        ),
+        paragraph(conditions.join('<br />')),
+        button('Comprar agora', shopLink),
+        paragraph(
+          `<span style="font-size:12px;color:#777;">Não quer mais receber estes e-mails? <a href="${escapeHtml(unsubscribeLink)}" style="color:#555;">Descadastrar-se</a>.</span>`,
+        ),
+      ],
+      footer,
+    ),
+    text: plain([
+      'Tem cupom novo para a sua próxima compra.',
+      '',
+      `Cupom: ${code}`,
+      ...conditions.map((item) => item.replace(/<[^>]+>/g, '')),
+      shopLink,
+      '',
+      `Para descadastrar da newsletter: ${unsubscribeLink}`,
+    ]),
+  };
+}
+
+export function backInStockTemplate(
+  productName: string,
+  priceLabel: string,
+  productLink: string,
+): EmailTemplate {
+  const safeName = escapeHtml(productName);
+  const safePrice = escapeHtml(priceLabel);
+  const subject = `Voltou ao estoque: ${productName}`;
+
+  return {
+    subject,
+    html: layout(
+      [
+        paragraph(`Boas notícias: <strong>${safeName}</strong> voltou ao estoque.`),
+        paragraph(`Preço atual: <strong>${safePrice}</strong>.`),
+        button('Garantir o meu', productLink),
+      ],
+      'Você pediu para ser avisado quando este produto voltasse ao estoque.',
+    ),
+    text: plain([
+      `Boas notícias: ${productName} voltou ao estoque.`,
+      `Preço atual: ${priceLabel}.`,
+      productLink,
+      '',
+      'Você pediu para ser avisado quando este produto voltasse ao estoque.',
+    ]),
+  };
+}
+
 export function accountDeletionBlockedTemplate(name: string): EmailTemplate {
   return {
     subject: 'Exclusão da conta não foi concluída',

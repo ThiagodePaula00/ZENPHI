@@ -59,6 +59,8 @@ export type OrderView = {
   paymentProvider: string;
   subtotalCents: number;
   totalCents: number;
+  couponCode: string | null;
+  discountCents: number;
   currency: string;
   paidAt: Date | string | null;
   canceledAt: Date | string | null;

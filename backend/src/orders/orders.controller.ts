@@ -20,7 +20,12 @@ import {
   UserRateLimit,
   UserRateLimitGuard,
 } from '../common/user-rate-limit.guard.js';
-import { CreateOrderMessageDto, CheckoutDto, PayOrderDto } from './orders.dto.js';
+import {
+  CouponPreviewDto,
+  CreateOrderMessageDto,
+  CheckoutDto,
+  PayOrderDto,
+} from './orders.dto.js';
 import { OrdersService } from './orders.service.js';
 import { PaymentsService } from './payments.service.js';
 
@@ -72,6 +77,15 @@ export class OrdersController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
   ) {
     return this.orders.checkout(user, dto, idempotencyKey);
+  }
+
+  @Post('coupon-preview')
+  @HttpCode(200)
+  previewCoupon(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CouponPreviewDto,
+  ) {
+    return this.orders.previewCoupon(user.id, dto.code);
   }
 
   @Post(':id/pay')

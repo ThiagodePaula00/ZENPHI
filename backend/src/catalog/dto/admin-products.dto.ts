@@ -177,6 +177,10 @@ export class CreateProductDto {
   @IsIn([...PRODUCT_STATUSES], { message: 'Status inválido.' })
   status?: ProductStatus;
 
+  @IsOptional()
+  @IsBoolean()
+  sendToNewsletter?: boolean;
+
   @IsArray()
   @ArrayMinSize(1, { message: 'Informe pelo menos uma variante.' })
   @ArrayMaxSize(100)

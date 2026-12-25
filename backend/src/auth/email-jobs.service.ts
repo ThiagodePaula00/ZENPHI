@@ -10,9 +10,12 @@ import {
   accountDeletionBlockedTemplate,
   accountDeletionCanceledTemplate,
   accountDeletionScheduledTemplate,
+  backInStockTemplate,
   emailChangeConfirmTemplate,
   emailChangedTemplate,
   emailChangeNotifyTemplate,
+  newsletterCouponTemplate,
+  newsletterProductTemplate,
   orderDeliveredTemplate,
   orderPaidTemplate,
   passwordChangedTemplate,
@@ -53,6 +56,41 @@ type DeletionForEmail = {
   scheduledFor: Date | string | null;
 };
 
+type SubscriberForEmail = {
+  id: string;
+  email: string;
+  isActive: boolean;
+  unsubscribeToken: string;
+};
+
+type ProductForEmail = {
+  id: string;
+  name: string;
+  slug: string;
+  priceCents: number;
+};
+
+type CouponForEmail = {
+  id: string;
+  code: string;
+  discountType: 'percent' | 'fixed';
+  discountValue: number;
+  minOrderCents: number;
+  maxUses: number | null;
+  usedCount: number;
+  expiresAt: Date | string | null;
+  isActive: boolean;
+};
+
+type StockAlertForEmail = {
+  id: string;
+  email: string;
+  productId: string;
+  productName: string;
+  productSlug: string;
+  priceCents: number;
+};
+
 const DATE_FORMAT = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'long',
   timeStyle: 'short',
@@ -62,6 +100,11 @@ const DATE_FORMAT = new Intl.DateTimeFormat('pt-BR', {
 const MONEY_FORMAT = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
+});
+
+const DAY_FORMAT = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'long',
+  timeZone: 'America/Sao_Paulo',
 });
 
 /**
@@ -374,6 +417,87 @@ export class EmailJobsService {
         return;
       }
 
+      case 'newsletter-product': {
+        const subscriber = await this.findSubscriber(payload.subscriberId);
+        if (!subscriber || !subscriber.isActive) return;
+
+        const product = await this.findProduct(payload.productId);
+        if (!product) return;
+
+        await this.deliverPlain(
+          subscriber.email,
+          newsletterProductTemplate(
+            product.name,
+            MONEY_FORMAT.format(product.priceCents / 100),
+            `${frontendUrl()}/produto/${encodeURIComponent(product.slug)}`,
+            `${frontendUrl()}/descadastrar-newsletter#token=${subscriber.unsubscribeToken}`,
+          ),
+          jobId,
+          name,
+        );
+        return;
+      }
+
+      case 'newsletter-coupon': {
+        const subscriber = await this.findSubscriber(payload.subscriberId);
+        if (!subscriber || !subscriber.isActive) return;
+
+        const coupon = await this.findCoupon(payload.couponId);
+        if (!coupon) return;
+
+        const discountLabel =
+          coupon.discountType === 'percent'
+            ? `${coupon.discountValue}% de desconto`
+            : MONEY_FORMAT.format(coupon.discountValue / 100);
+        const minOrderLabel =
+          coupon.minOrderCents > 0
+            ? MONEY_FORMAT.format(coupon.minOrderCents / 100)
+            : null;
+        const expiresLabel = coupon.expiresAt
+          ? DAY_FORMAT.format(new Date(coupon.expiresAt))
+          : null;
+
+        await this.deliverPlain(
+          subscriber.email,
+          newsletterCouponTemplate(
+            coupon.code,
+            discountLabel,
+            minOrderLabel,
+            expiresLabel,
+            `${frontendUrl()}/produtos`,
+            `${frontendUrl()}/descadastrar-newsletter#token=${subscriber.unsubscribeToken}`,
+          ),
+          jobId,
+          name,
+        );
+        return;
+      }
+
+      case 'newsletter-back-in-stock': {
+        const alert = await this.findStockAlert(payload.alertId);
+        if (!alert) return;
+
+        const inStock = (await this.dataSource.query(
+          `SELECT 1 FROM product_variants
+            WHERE product_id = $1 AND stock_quantity > 0 LIMIT 1`,
+          [alert.productId],
+        )) as unknown[];
+
+        if (inStock.length === 0) return;
+
+        await this.deliverPlain(
+          alert.email,
+          backInStockTemplate(
+            alert.productName,
+            MONEY_FORMAT.format(alert.priceCents / 100),
+            `${frontendUrl()}/produto/${encodeURIComponent(alert.productSlug)}`,
+          ),
+          jobId,
+          name,
+        );
+        return;
+      }
+
       default: {
         throw new Error('Unsupported email job.');
       }
@@ -460,6 +584,69 @@ export class EmailJobsService {
         WHERE o.id = $1`,
       [orderId],
     )) as OrderForEmail[];
+
+    return rows[0] ?? null;
+  }
+
+  private async findSubscriber(
+    subscriberId: string,
+  ): Promise<SubscriberForEmail | null> {
+    const rows = (await this.dataSource.query(
+      `SELECT id, email, is_active AS "isActive",
+              unsubscribe_token AS "unsubscribeToken"
+         FROM newsletter_subscribers WHERE id = $1`,
+      [subscriberId],
+    )) as SubscriberForEmail[];
+
+    return rows[0] ?? null;
+  }
+
+  private async findProduct(productId: string): Promise<ProductForEmail | null> {
+    const rows = (await this.dataSource.query(
+      `SELECT id, name, slug, price_cents AS "priceCents"
+         FROM products
+        WHERE id = $1 AND status = 'active' AND is_active = true`,
+      [productId],
+    )) as ProductForEmail[];
+
+    return rows[0] ?? null;
+  }
+
+  private async findCoupon(couponId: string): Promise<CouponForEmail | null> {
+    const rows = (await this.dataSource.query(
+      `SELECT id, code, discount_type AS "discountType",
+              discount_value AS "discountValue",
+              min_order_cents AS "minOrderCents", max_uses AS "maxUses",
+              used_count AS "usedCount", expires_at AS "expiresAt",
+              is_active AS "isActive"
+         FROM coupons WHERE id = $1`,
+      [couponId],
+    )) as CouponForEmail[];
+    const coupon = rows[0];
+
+    if (!coupon || !coupon.isActive) return null;
+    if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() <= Date.now()) {
+      return null;
+    }
+    if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) {
+      return null;
+    }
+
+    return coupon;
+  }
+
+  private async findStockAlert(
+    alertId: string,
+  ): Promise<StockAlertForEmail | null> {
+    const rows = (await this.dataSource.query(
+      `SELECT a.id, a.email, a.product_id AS "productId",
+              p.name AS "productName", p.slug AS "productSlug",
+              p.price_cents AS "priceCents"
+         FROM stock_alerts a
+         JOIN products p ON p.id = a.product_id
+        WHERE a.id = $1 AND p.status = 'active' AND p.is_active = true`,
+      [alertId],
+    )) as StockAlertForEmail[];
 
     return rows[0] ?? null;
   }

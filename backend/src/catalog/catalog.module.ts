@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { ProductImage } from '../database/entities/product-image.entity.js';
 import { ProductVariant } from '../database/entities/product-variant.entity.js';
 import { Product } from '../database/entities/product.entity.js';
+import { PromotionsModule } from '../promotions/promotions.module.js';
 import { AdminProductsController } from './admin-products.controller.js';
 import { AdminProductsService } from './admin-products.service.js';
 import { CategoriesController } from './categories.controller.js';
@@ -17,6 +18,7 @@ import { SearchService } from './search.service.js';
   imports: [
     TypeOrmModule.forFeature([Product, ProductVariant, ProductImage]),
     AuthModule,
+    PromotionsModule,
   ],
   controllers: [
     ProductsController,

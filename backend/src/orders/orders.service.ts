@@ -13,6 +13,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { logEvent } from '../common/logging.js';
 import { EmailQueue } from '../email/email.queue.js';
 import { envInt } from '../common/rate-limit.service.js';
+import { CouponsService, type CouponPreview } from '../promotions/coupons.service.js';
 import type {
   OrderMessageSender,
   OrderStatus,
@@ -57,6 +58,8 @@ type OrderBaseRow = {
   paymentProvider: string;
   subtotalCents: number;
   totalCents: number;
+  couponCode: string | null;
+  discountCents: number;
   currency: string;
   paidAt: Date | string | null;
   canceledAt: Date | string | null;
@@ -115,6 +118,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     private readonly locks: OrderLockService,
     private readonly gateway: OrdersGateway,
     private readonly emailQueue: EmailQueue,
+    private readonly coupons: CouponsService,
   ) {}
 
   onModuleInit(): void {
@@ -167,7 +171,13 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       if (existing[0]) return this.resultFor(owner.id, existing[0].id);
 
       const created = await this.dataSource.transaction((manager) =>
-        this.createOrder(manager, owner.id, dto.method, idempotencyKey),
+        this.createOrder(
+          manager,
+          owner.id,
+          dto.method,
+          idempotencyKey,
+          dto.couponCode ?? null,
+        ),
       );
 
       await this.payments.dispatch(
@@ -372,6 +382,28 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     } finally {
       await release();
     }
+  }
+
+  async previewCoupon(
+    userId: string,
+    rawCode: string,
+  ): Promise<CouponPreview> {
+    const rows = (await this.dataSource.query(
+      `SELECT COALESCE(SUM(p.price_cents * ci.quantity), 0)::int AS "subtotalCents"
+         FROM cart_items ci
+         JOIN carts c ON c.id = ci.cart_id
+         JOIN product_variants v ON v.id = ci.variant_id
+         JOIN products p ON p.id = v.product_id
+        WHERE c.user_id = $1 AND p.status = 'active' AND p.is_active = true`,
+      [userId],
+    )) as { subtotalCents: number }[];
+    const subtotalCents = rows[0]?.subtotalCents ?? 0;
+
+    if (subtotalCents <= 0) {
+      throw new BadRequestException('Seu carrinho está vazio.');
+    }
+
+    return this.coupons.preview(rawCode, subtotalCents);
   }
 
   async listOrders(userId: string): Promise<OrderSummary[]> {
@@ -711,6 +743,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     userId: string,
     method: PaymentMethod,
     idempotencyKey: string,
+    couponCode: string | null,
   ): Promise<CreatedOrder> {
     const rows = (await manager.query(
       `SELECT ci.variant_id AS "variantId", p.id AS "productId",
@@ -735,7 +768,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException('Seu carrinho está vazio.');
     }
 
-    let totalCents = 0;
+    let subtotalCents = 0;
 
     for (const row of rows) {
       if (row.productStatus !== 'active' || row.isActive !== true) {
@@ -760,28 +793,47 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         );
       }
 
-      totalCents += row.priceCents * row.quantity;
+      subtotalCents += row.priceCents * row.quantity;
     }
 
-    if (!Number.isSafeInteger(totalCents) || totalCents <= 0) {
+    if (!Number.isSafeInteger(subtotalCents) || subtotalCents <= 0) {
       throw new BadRequestException(
         'Não foi possível calcular o total do pedido.',
       );
+    }
+
+    let discountCents = 0;
+    let appliedCouponCode: string | null = null;
+    let totalCents = subtotalCents;
+
+    if (couponCode) {
+      const applied = await this.coupons.applyToOrder(
+        manager,
+        couponCode,
+        subtotalCents,
+      );
+      discountCents = applied.discountCents;
+      totalCents = applied.totalCents;
+      appliedCouponCode = applied.couponCode;
     }
 
     const code = `ZEN-${randomBytes(5).toString('hex').toUpperCase()}`;
     const insertedOrders = (await manager.query(
       `INSERT INTO orders
          (code, user_id, status, payment_method, payment_provider,
-          subtotal_cents, total_cents, idempotency_key)
-       VALUES ($1, $2, 'pending_payment', $3, $4, $5, $5, $6)
+          subtotal_cents, total_cents, coupon_code, discount_cents,
+          idempotency_key)
+       VALUES ($1, $2, 'pending_payment', $3, $4, $5, $6, $7, $8, $9)
        RETURNING id`,
       [
         code,
         userId,
         method,
         this.payments.providerName,
+        subtotalCents,
         totalCents,
+        appliedCouponCode,
+        discountCents,
         idempotencyKey,
       ],
     )) as { id: string }[];
@@ -864,6 +916,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       `SELECT id, code, status, payment_method AS "paymentMethod",
               payment_provider AS "paymentProvider",
               subtotal_cents AS "subtotalCents", total_cents AS "totalCents",
+              coupon_code AS "couponCode", discount_cents AS "discountCents",
               currency, paid_at AS "paidAt", canceled_at AS "canceledAt",
               created_at AS "createdAt", updated_at AS "updatedAt"
          FROM orders WHERE id = $1`,
@@ -1045,6 +1098,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           `INSERT INTO order_status_events (order_id, status) VALUES ($1, 'canceled')`,
           [orderId],
         );
+        await this.coupons.releaseForOrder(manager, orderId);
       });
 
       this.gateway.emitOrderUpdated(orderId, order.userId);
@@ -1151,6 +1205,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         `INSERT INTO order_status_events (order_id, status) VALUES ($1, 'expired')`,
         [orderId],
       );
+      await this.coupons.releaseForOrder(manager, orderId);
 
       return rows[0].userId;
     });
