@@ -32,7 +32,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           Tente novamente. Se o problema continuar, volte à página inicial.
         </p>
         <button
-          className="mt-7 inline-flex min-h-10 items-center justify-center border border-foreground px-4 text-xs uppercase tracking-wide transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          className="mt-7 inline-flex min-h-10 items-center justify-center rounded-sm border border-foreground px-4 text-xs uppercase tracking-wide transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           onClick={reset}
           type="button"
         >

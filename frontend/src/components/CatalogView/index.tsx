@@ -138,7 +138,7 @@ export default async function CatalogView({
                 <p className="text-center">
                   <Link
                     data-press-feedback
-                    className="inline-flex min-h-10 items-center border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
+                    className="inline-flex min-h-10 items-center rounded-sm border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
                     href={base}
                   >
                     Limpar filtros
@@ -156,7 +156,7 @@ export default async function CatalogView({
               {currentPage > 1 ? (
                 <Link
                   data-press-feedback
-                  className="inline-flex min-h-10 items-center border border-border px-4 no-underline"
+                  className="inline-flex min-h-10 items-center rounded-sm border border-border px-4 no-underline"
                   href={pageHref(base, values, currentPage - 1)}
                   rel="prev"
                 >
@@ -171,7 +171,7 @@ export default async function CatalogView({
               {currentPage < totalPages ? (
                 <Link
                   data-press-feedback
-                  className="inline-flex min-h-10 items-center border border-border px-4 no-underline"
+                  className="inline-flex min-h-10 items-center rounded-sm border border-border px-4 no-underline"
                   href={pageHref(base, values, currentPage + 1)}
                   rel="next"
                 >

@@ -162,7 +162,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
                   {hasFilters ? (
                     <Link
                       data-press-feedback
-                      className="inline-flex min-h-10 items-center border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
+                      className="inline-flex min-h-10 items-center rounded-sm border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
                       href={`/busca?${new URLSearchParams({ q: query }).toString()}`}
                     >
                       Limpar filtros
@@ -170,7 +170,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
                   ) : null}
                   <Link
                     data-press-feedback
-                    className="inline-flex min-h-10 items-center border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
+                    className="inline-flex min-h-10 items-center rounded-sm border border-foreground px-4 text-[0.62rem] uppercase tracking-[0.16em] no-underline transition-colors hover:bg-foreground hover:text-background"
                     href="/produtos"
                   >
                     Ver todos os produtos
@@ -188,7 +188,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
               {currentPage > 1 ? (
                 <Link
                   data-press-feedback
-                  className="inline-flex min-h-10 items-center border border-border px-4 no-underline"
+                  className="inline-flex min-h-10 items-center rounded-sm border border-border px-4 no-underline"
                   href={pageHref(values, currentPage - 1)}
                   rel="prev"
                 >
@@ -203,7 +203,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
               {currentPage < totalPages ? (
                 <Link
                   data-press-feedback
-                  className="inline-flex min-h-10 items-center border border-border px-4 no-underline"
+                  className="inline-flex min-h-10 items-center rounded-sm border border-border px-4 no-underline"
                   href={pageHref(values, currentPage + 1)}
                   rel="next"
                 >
