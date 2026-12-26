@@ -1489,14 +1489,14 @@ export default function AdminPanel() {
       >
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-1 z-0 w-[calc(14.2857%_-_0.22rem)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          className="pointer-events-none absolute top-1 bottom-1 left-1 z-0 w-[calc((100%_-_2rem)/7)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
           style={{ transform: `translateX(calc(${activeIndex * 100}% + ${activeIndex * 0.25}rem))` }}
         />
         {TABS.map(({ value, label, Icon }) => (
           <button
             key={value}
             id={`admin-tab-${value}`}
-            className={`relative z-10 flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-1 text-[0.64rem] uppercase tracking-[0.18em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:px-0 ${
+            className={`relative z-10 flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-sm px-1 text-[0.58rem] uppercase tracking-[0.08em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${
               tab === value ? "text-background" : "text-foreground-muted hover:text-foreground"
             }`}
             type="button"
@@ -1507,7 +1507,7 @@ export default function AdminPanel() {
             onClick={() => setTab(value)}
           >
             <Icon className="size-4 shrink-0" stroke={1.75} aria-hidden="true" />
-            <span className="hidden min-[640px]:inline">{label}</span>
+            <span className="hidden whitespace-nowrap min-[1024px]:inline">{label}</span>
           </button>
         ))}
       </div>

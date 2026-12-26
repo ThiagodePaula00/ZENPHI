@@ -26,6 +26,7 @@ import {
 } from "../../lib/returns";
 import { onOrderEvent } from "../../lib/socket";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
+import ImageLightbox, { type LightboxView } from "../ImageLightbox";
 import OrderProgress from "../OrderProgress";
 import AdminSelect from "./AdminSelect";
 import ReturnActions from "./ReturnActions";
@@ -58,6 +59,7 @@ export default function OrdersTab({
   const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
+  const [viewer, setViewer] = useState<LightboxView | null>(null);
 
   function listPath(targetPage: number, q: string, statusValue: string) {
     const params = new URLSearchParams({
@@ -430,12 +432,18 @@ export default function OrdersTab({
                   {item.photos.length > 0 ? (
                     <div className="flex flex-wrap gap-2">
                       {item.photos.map((url, index) => (
-                        <a
+                        <button
                           key={url}
-                          href={publicUploadUrl(url)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="relative size-16 overflow-hidden rounded-sm border border-border"
+                          type="button"
+                          aria-label={`Ampliar foto ${index + 1} da devolução`}
+                          className="relative size-16 cursor-pointer overflow-hidden rounded-sm border border-border transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                          onClick={() =>
+                            setViewer({
+                              urls: item.photos.map(publicUploadUrl),
+                              index,
+                              label: "Foto da devolução",
+                            })
+                          }
                         >
                           <Image
                             src={publicUploadUrl(url)}
@@ -444,7 +452,7 @@ export default function OrdersTab({
                             sizes="64px"
                             className="object-cover"
                           />
-                        </a>
+                        </button>
                       ))}
                     </div>
                   ) : null}
@@ -454,10 +462,12 @@ export default function OrdersTab({
                       {item.rejectionReason}
                     </p>
                   ) : null}
-                  {item.status === "pending_receipt" ? (
+                  {item.status === "pending_receipt" ||
+                  item.status === "refund_failed" ? (
                     <ReturnActions
                       returnId={item.id}
                       track={item.track}
+                      status={item.status}
                       onChanged={async () => {
                         const result = await apiFetch<OrderDetail>(
                           `/admin/orders/${detail.id}`,
@@ -504,12 +514,18 @@ export default function OrdersTab({
                     {item.attachments && item.attachments.length > 0 ? (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {item.attachments.map((url, index) => (
-                          <a
+                          <button
                             key={url}
-                            href={publicUploadUrl(url)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="relative size-16 overflow-hidden rounded-sm border border-border/60"
+                            type="button"
+                            aria-label={`Ampliar foto anexada ${index + 1}`}
+                            className="relative size-16 cursor-pointer overflow-hidden rounded-sm border border-border/60 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                            onClick={() =>
+                              setViewer({
+                                urls: item.attachments!.map(publicUploadUrl),
+                                index,
+                                label: "Foto anexada",
+                              })
+                            }
                           >
                             <Image
                               src={publicUploadUrl(url)}
@@ -518,7 +534,7 @@ export default function OrdersTab({
                               sizes="64px"
                               className="object-cover"
                             />
-                          </a>
+                          </button>
                         ))}
                       </div>
                     ) : null}
@@ -562,6 +578,14 @@ export default function OrdersTab({
             </div>
           </div>
         ) : null}
+
+        <ImageLightbox
+          view={viewer}
+          onClose={() => setViewer(null)}
+          onIndexChange={(index) =>
+            setViewer((current) => (current ? { ...current, index } : current))
+          }
+        />
       </section>
     );
   }
@@ -714,6 +738,14 @@ export default function OrdersTab({
           </div>
         </>
       ) : null}
+
+      <ImageLightbox
+        view={viewer}
+        onClose={() => setViewer(null)}
+        onIndexChange={(index) =>
+          setViewer((current) => (current ? { ...current, index } : current))
+        }
+      />
     </section>
   );
 }

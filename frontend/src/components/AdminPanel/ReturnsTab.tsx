@@ -16,6 +16,7 @@ import {
   type AdminReturnList,
 } from "../../lib/returns";
 import { onOrderEvent } from "../../lib/socket";
+import ImageLightbox, { type LightboxView } from "../ImageLightbox";
 import AdminSelect from "./AdminSelect";
 import ReturnActions from "./ReturnActions";
 
@@ -40,6 +41,7 @@ export default function ReturnsTab() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<LightboxView | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -150,12 +152,18 @@ export default function ReturnsTab() {
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {item.photos.map((url, index) => (
-                    <a
+                    <button
                       key={url}
-                      href={publicUploadUrl(url)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="relative size-20 overflow-hidden rounded-sm border border-border"
+                      type="button"
+                      aria-label={`Ampliar foto ${index + 1} da devolução`}
+                      className="relative size-20 cursor-pointer overflow-hidden rounded-sm border border-border transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                      onClick={() =>
+                        setViewer({
+                          urls: item.photos.map(publicUploadUrl),
+                          index,
+                          label: "Foto da devolução",
+                        })
+                      }
                     >
                       <Image
                         src={publicUploadUrl(url)}
@@ -164,7 +172,7 @@ export default function ReturnsTab() {
                         sizes="80px"
                         className="object-cover"
                       />
-                    </a>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -190,10 +198,12 @@ export default function ReturnsTab() {
               </p>
             ) : null}
 
-            {item.status === "pending_receipt" ? (
+            {item.status === "pending_receipt" ||
+            item.status === "refund_failed" ? (
               <ReturnActions
                 returnId={item.id}
                 track={item.track}
+                status={item.status}
                 onChanged={reload}
               />
             ) : null}
@@ -285,6 +295,14 @@ export default function ReturnsTab() {
           </div>
         </>
       ) : null}
+
+      <ImageLightbox
+        view={viewer}
+        onClose={() => setViewer(null)}
+        onIndexChange={(index) =>
+          setViewer((current) => (current ? { ...current, index } : current))
+        }
+      />
     </section>
   );
 }

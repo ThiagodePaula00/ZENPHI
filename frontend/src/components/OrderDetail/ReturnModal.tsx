@@ -1,7 +1,10 @@
 "use client";
 
 import { IconCheck, IconTruckReturn, IconUpload, IconX } from "@tabler/icons-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+
+import AdminSelect from "../AdminPanel/AdminSelect";
+import ImageLightbox, { type LightboxView } from "../ImageLightbox";
 
 import { ApiError, apiFetch } from "../../lib/auth";
 import { formatPrice } from "../../lib/catalog";
@@ -11,7 +14,8 @@ import {
   RETURN_TRACK_LABELS,
   TEST_RETURN_ADDRESS,
   WITHDRAWAL_REASONS,
-  activeReturnedQuantity,
+  refundedReturnedQuantity,
+  returnedQuantity,
   estimateItemRefund,
   formatReturnDate,
   validateReturnForm,
@@ -54,6 +58,17 @@ export default function ReturnModal({
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<OrderReturn | null>(null);
+  const [viewer, setViewer] = useState<LightboxView | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const photoUrls = useMemo(
+    () => photos.map((photo) => URL.createObjectURL(photo)),
+    [photos],
+  );
+
+  useEffect(
+    () => () => photoUrls.forEach((url) => URL.revokeObjectURL(url)),
+    [photoUrls],
+  );
 
   const reasons = track === "WITHDRAWAL" ? WITHDRAWAL_REASONS : DEFECT_REASONS;
 
@@ -100,7 +115,7 @@ export default function ReturnModal({
         Math.max(1, quantities[item.id] ?? 1),
         Math.max(
           1,
-          item.quantity - activeReturnedQuantity(order.returns ?? [], item.id),
+          item.quantity - returnedQuantity(order.returns ?? [], item.id),
         ),
       ),
     }));
@@ -274,28 +289,34 @@ export default function ReturnModal({
               <label className={labelClass} htmlFor="return-reason">
                 Motivo
               </label>
-              <select
+              <AdminSelect
                 id="return-reason"
-                className={inputClass}
+                ariaLabel="Motivo"
                 value={reasonCode}
-                onChange={(event) => setReasonCode(event.target.value)}
-              >
-                <option value="">Selecione o motivo</option>
-                {reasons.map((reason) => (
-                  <option key={reason.value} value={reason.value}>
-                    {reason.label}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Selecione o motivo" },
+                  ...reasons.map((reason) => ({
+                    value: reason.value,
+                    label: reason.label,
+                  })),
+                ]}
+                onChange={setReasonCode}
+              />
             </div>
 
             <fieldset>
               <legend className={labelClass}>Itens e quantidades</legend>
               <ul className="divide-y divide-border border-y border-border">
                 {order.items.map((item) => {
-                  const available =
-                    item.quantity -
-                    activeReturnedQuantity(order.returns ?? [], item.id);
+                  const activeQuantity = returnedQuantity(
+                    order.returns ?? [],
+                    item.id,
+                  );
+                  const refundedQuantity = refundedReturnedQuantity(
+                    order.returns ?? [],
+                    item.id,
+                  );
+                  const available = item.quantity - activeQuantity;
                   const disabled = available <= 0;
 
                   return (
@@ -321,7 +342,9 @@ export default function ReturnModal({
                             {item.size.toUpperCase()} · {item.colorName} ·{" "}
                             {item.quantity} un.
                             {disabled
-                              ? " · já em devolução"
+                              ? refundedQuantity >= item.quantity
+                                ? " · já reembolsado"
+                                : " · já em devolução"
                               : available < item.quantity
                                 ? ` · ${available} disponível(is)`
                                 : ""}
@@ -374,20 +397,27 @@ export default function ReturnModal({
                 <div>
                   <span className={labelClass}>Fotos do defeito (1 a 4)</span>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className={`${outlineButton} cursor-pointer`}>
+                    <button
+                      className={outlineButton}
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                    >
                       <IconUpload className="size-4" stroke={1.75} aria-hidden="true" />
                       Escolher fotos
-                      <input
-                        className="sr-only"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        multiple
-                        onChange={(event) => {
-                          addPhotos(event.target.files);
-                          event.target.value = "";
-                        }}
-                      />
-                    </label>
+                    </button>
+                    <input
+                      ref={photoInputRef}
+                      className="sr-only"
+                      type="file"
+                      tabIndex={-1}
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      aria-hidden="true"
+                      onChange={(event) => {
+                        addPhotos(event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
                     <span className="text-xs text-foreground-muted">
                       JPEG, PNG ou WebP até 5 MB cada.
                     </span>
@@ -395,14 +425,29 @@ export default function ReturnModal({
                   {photos.length > 0 ? (
                     <ul className="mt-3 flex flex-wrap gap-2">
                       {photos.map((photo, index) => (
-                        <li
-                          key={`${photo.name}-${index}`}
-                          className="flex items-center gap-2 rounded-sm border border-border px-2 py-1 text-xs"
-                        >
-                          <span className="max-w-40 truncate">{photo.name}</span>
+                        <li key={`${photo.name}-${index}`} className="relative">
                           <button
                             type="button"
-                            className="cursor-pointer text-foreground-muted hover:text-foreground"
+                            className="relative block size-16 cursor-pointer overflow-hidden rounded-sm border border-border transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                            aria-label={`Ampliar ${photo.name}`}
+                            onClick={() =>
+                              setViewer({
+                                urls: photoUrls,
+                                index,
+                                label: "Foto do defeito",
+                              })
+                            }
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={photoUrls[index] ?? ""}
+                              alt={photo.name}
+                              className="size-full object-cover"
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            className="absolute -top-1.5 -right-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-border bg-background text-foreground transition-colors hover:border-foreground"
                             aria-label={`Remover ${photo.name}`}
                             onClick={() =>
                               setPhotos((current) =>
@@ -453,6 +498,14 @@ export default function ReturnModal({
           </form>
         )}
       </div>
+
+      <ImageLightbox
+        view={viewer}
+        onClose={() => setViewer(null)}
+        onIndexChange={(index) =>
+          setViewer((current) => (current ? { ...current, index } : current))
+        }
+      />
     </div>
   );
 }

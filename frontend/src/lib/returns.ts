@@ -157,12 +157,23 @@ export function isActiveReturnStatus(status: ReturnStatus): boolean {
   );
 }
 
-export function activeReturnedQuantity(
+export function returnedQuantity(
   returns: OrderReturn[],
   orderItemId: string,
 ): number {
   return returns
-    .filter((item) => isActiveReturnStatus(item.status))
+    .filter((item) => isActiveReturnStatus(item.status) || item.status === "refunded")
+    .flatMap((item) => item.items)
+    .filter((item) => item.orderItemId === orderItemId)
+    .reduce((sum, item) => sum + item.quantity, 0);
+}
+
+export function refundedReturnedQuantity(
+  returns: OrderReturn[],
+  orderItemId: string,
+): number {
+  return returns
+    .filter((item) => item.status === "refunded")
     .flatMap((item) => item.items)
     .filter((item) => item.orderItemId === orderItemId)
     .reduce((sum, item) => sum + item.quantity, 0);

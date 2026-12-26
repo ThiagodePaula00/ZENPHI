@@ -6,9 +6,11 @@ import { ApiError, apiFetch } from "../../lib/auth";
 import {
   ADMIN_REJECTION_OPTIONS,
   type AdminRejectionCode,
+  type ReturnStatus,
   type ReturnTrack,
 } from "../../lib/returns";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
+import AdminSelect from "./AdminSelect";
 
 const primaryButton =
   "flex min-h-10 cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-4 text-[0.58rem] uppercase tracking-[0.14em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40";
@@ -29,10 +31,12 @@ function errorText(caught: unknown, fallback: string): string {
 export default function ReturnActions({
   returnId,
   track,
+  status,
   onChanged,
 }: {
   returnId: string;
   track: ReturnTrack;
+  status: ReturnStatus;
   onChanged: () => Promise<void> | void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -72,6 +76,27 @@ export default function ReturnActions({
     }
   }
 
+  async function retryRefund() {
+    if (busy) return;
+
+    setBusy(true);
+
+    try {
+      await apiFetch(`/admin/returns/${returnId}/retry-refund`, {
+        method: "POST",
+        body: {},
+      });
+      notifySuccess("Reembolso reenfileirado.");
+      await onChanged();
+    } catch (caught) {
+      notifyError(
+        errorText(caught, "Não foi possível reenfileirar o reembolso."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -99,6 +124,21 @@ export default function ReturnActions({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (status === "refund_failed") {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <button
+          className={primaryButton}
+          type="button"
+          disabled={busy}
+          onClick={() => void retryRefund()}
+        >
+          {busy ? "Aguarde..." : "Tentar reembolso novamente"}
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -157,20 +197,16 @@ export default function ReturnActions({
                 <label className={labelClass} htmlFor={`reject-code-${returnId}`}>
                   Tipo de recusa
                 </label>
-                <select
+                <AdminSelect
                   id={`reject-code-${returnId}`}
-                  className={inputClass}
+                  ariaLabel="Tipo de recusa"
                   value={code}
-                  onChange={(event) =>
-                    setCode(event.target.value as AdminRejectionCode)
-                  }
-                >
-                  {options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  options={options.map((option) => ({
+                    value: option.value,
+                    label: option.label,
+                  }))}
+                  onChange={(value) => setCode(value as AdminRejectionCode)}
+                />
               </div>
 
               <div>

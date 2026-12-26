@@ -32,6 +32,7 @@ import {
 } from "../../lib/returns";
 import { onOrderEvent } from "../../lib/socket";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
+import ImageLightbox, { type LightboxView } from "../ImageLightbox";
 import OrderProgress from "../OrderProgress";
 import PaymentForm from "../PaymentForm";
 import PixQrCode from "../PixQrCode";
@@ -82,6 +83,7 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [returnModalOpen, setReturnModalOpen] = useState(false);
+  const [viewer, setViewer] = useState<LightboxView | null>(null);
   const retryKey = useRef<string>(newKey());
 
   useEffect(() => {
@@ -400,6 +402,11 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
                   </p>
                 ) : null}
               </div>
+            ) : order.returnCompleted ? (
+              <p className="text-[0.68rem] text-foreground-muted">
+                Reembolso concluído para este pedido. Não é possível solicitar
+                uma nova devolução.
+              </p>
             ) : (order.returns?.length ?? 0) === 0 ? (
               <p className="text-[0.68rem] text-foreground-muted">
                 O prazo para solicitar devolução/reembolso deste pedido terminou.
@@ -624,12 +631,18 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
                 {item.photos.length > 0 ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {item.photos.map((url, index) => (
-                      <a
+                      <button
                         key={url}
-                        href={publicUploadUrl(url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="relative size-16 overflow-hidden rounded-sm border border-border"
+                        type="button"
+                        aria-label={`Ampliar foto ${index + 1} da devolução`}
+                        className="relative size-16 cursor-pointer overflow-hidden rounded-sm border border-border transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                        onClick={() =>
+                          setViewer({
+                            urls: item.photos.map(publicUploadUrl),
+                            index,
+                            label: "Foto da devolução",
+                          })
+                        }
                       >
                         <Image
                           src={publicUploadUrl(url)}
@@ -638,7 +651,7 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
                           sizes="64px"
                           className="object-cover"
                         />
-                      </a>
+                      </button>
                     ))}
                   </div>
                 ) : null}
@@ -713,12 +726,18 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
                   {item.attachments && item.attachments.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {item.attachments.map((url, index) => (
-                        <a
+                        <button
                           key={url}
-                          href={publicUploadUrl(url)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="relative size-16 overflow-hidden rounded-sm border border-border/60"
+                          type="button"
+                          aria-label={`Ampliar foto anexada ${index + 1}`}
+                          className="relative size-16 cursor-pointer overflow-hidden rounded-sm border border-border/60 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                          onClick={() =>
+                            setViewer({
+                              urls: item.attachments!.map(publicUploadUrl),
+                              index,
+                              label: "Foto anexada",
+                            })
+                          }
                         >
                           <Image
                             src={publicUploadUrl(url)}
@@ -727,7 +746,7 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
                             sizes="64px"
                             className="object-cover"
                           />
-                        </a>
+                        </button>
                       ))}
                     </div>
                   ) : null}
@@ -795,6 +814,14 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
           onChanged={reloadOrder}
         />
       ) : null}
+
+      <ImageLightbox
+        view={viewer}
+        onClose={() => setViewer(null)}
+        onIndexChange={(index) =>
+          setViewer((current) => (current ? { ...current, index } : current))
+        }
+      />
     </div>
   );
 }
