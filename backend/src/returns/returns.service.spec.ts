@@ -58,6 +58,7 @@ function makeService(options: {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   return {
@@ -169,6 +170,46 @@ describe('ReturnsService refund idempotency', () => {
     );
   });
 
+  it('reenfileira reembolso com falha pelo admin e audita a ação', async () => {
+    const locked = {
+      id: RETURN_ID,
+      orderId: ORDER_ID,
+      status: 'refund_failed',
+    };
+    const manager = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FOR UPDATE')) return [locked];
+        return [];
+      }),
+    };
+    const dataSource = {
+      query: vi.fn(),
+      transaction: vi.fn(
+        async (run: (m: unknown) => Promise<unknown>) => run(manager),
+      ),
+    };
+    const queue = { enqueueRefund: vi.fn().mockResolvedValue(undefined) };
+    const service = new ReturnsService(
+      dataSource as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      queue as never,
+      {} as never,
+    );
+    vi.spyOn(service, 'getReturnView').mockResolvedValue({ id: RETURN_ID } as never);
+
+    await service.retryRefund(RETURN_ID, 'admin-1');
+
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining("SET status = 'refund_processing'"),
+      [RETURN_ID],
+    );
+    expect(queue.enqueueRefund).toHaveBeenCalledWith(RETURN_ID);
+  });
+
   it('expira desistência após 7 dias, libera o item e avisa no chat', async () => {
     const past = new Date(Date.now() - 60_000).toISOString();
     const manager = {
@@ -221,7 +262,7 @@ describe('ReturnsService refund idempotency', () => {
         orderId: ORDER_ID,
         sender: 'admin',
         body: expect.stringContaining('expirou'),
-        whatsappUrl: 'https://wa.me/5511912345678',
+        whatsappUrl: 'https://api.whatsapp.com/send?phone=5511912345678',
       }),
     );
   });

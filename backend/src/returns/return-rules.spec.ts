@@ -8,6 +8,7 @@ import {
   expireDelayMs,
   expireJobId,
   isActiveReturnStatus,
+  isOrderFullyRefunded,
   isValidAdminRejectionCode,
   isValidReturnReason,
   parseReturnItems,
@@ -82,6 +83,48 @@ describe('RMA return rules', () => {
         now: new Date('2026-01-11T00:00:01.000Z'),
         windowDays: 10,
       }).eligible,
+    ).toBe(false);
+  });
+
+  it('bloqueia nova devolução quando o reembolso já foi finalizado', () => {
+    const items = [
+      { id: 'item-1', quantity: 1 },
+      { id: 'item-2', quantity: 1 },
+    ];
+    const refunded = (orderItemId: string, quantity = 1) => ({
+      status: 'refunded' as const,
+      refundAmountCents: 1000 * quantity,
+      items: [{ orderItemId, quantity }],
+    });
+
+    expect(
+      isOrderFullyRefunded({
+        items: [items[0]!],
+        returns: [refunded('item-1')],
+        totalCents: 1000,
+      }),
+    ).toBe(true);
+
+    expect(
+      isOrderFullyRefunded({
+        items,
+        returns: [refunded('item-1')],
+        totalCents: 2000,
+      }),
+    ).toBe(false);
+
+    expect(
+      isOrderFullyRefunded({
+        items: [items[0]!],
+        returns: [
+          {
+            status: 'pending_receipt',
+            refundAmountCents: 1000,
+            items: [{ orderItemId: 'item-1', quantity: 1 }],
+          },
+        ],
+        totalCents: 1000,
+      }),
     ).toBe(false);
   });
 
@@ -187,7 +230,7 @@ describe('RMA return rules', () => {
     expect(parseWhatsappPhone('0000000000').ok).toBe(false);
     expect(parseWhatsappPhone(123).ok).toBe(false);
     expect(whatsappLink('5511912345678')).toBe(
-      'https://wa.me/5511912345678',
+      'https://api.whatsapp.com/send?phone=5511912345678',
     );
     expect(whatsappLink(null)).toBeNull();
     expect(whatsappLink('bad')).toBeNull();

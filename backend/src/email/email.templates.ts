@@ -394,6 +394,71 @@ export function orderDeliveredTemplate(
   };
 }
 
+export function returnApprovedTemplate(
+  name: string,
+  orderCode: string,
+  amountLabel: string,
+  orderLink: string,
+): EmailTemplate {
+  const safeCode = escapeHtml(orderCode);
+  const safeAmount = escapeHtml(amountLabel);
+
+  return {
+    subject: `Reembolso aprovado · ${orderCode}`,
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        `A solicitação de devolução/reembolso do pedido <strong>${safeCode}</strong> foi aprovada. Valor do reembolso: <strong>${safeAmount}</strong>.`,
+      ),
+      paragraph(
+        'O reembolso será processado pelo meio de pagamento original. Acompanhe o status pela página do pedido.',
+      ),
+      button('Acompanhar pedido', orderLink),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      `A solicitação de devolução/reembolso do pedido ${orderCode} foi aprovada.`,
+      `Valor do reembolso: ${amountLabel}.`,
+      'O reembolso será processado pelo meio de pagamento original.',
+      'Acompanhe o status pela página do pedido:',
+      orderLink,
+    ]),
+  };
+}
+
+export function returnRejectedTemplate(
+  name: string,
+  orderCode: string,
+  reason: string,
+  orderLink: string,
+): EmailTemplate {
+  const safeCode = escapeHtml(orderCode);
+  const safeReason = escapeHtml(reason.trim() || 'Motivo não informado.');
+
+  return {
+    subject: `Solicitação de devolução recusada · ${orderCode}`,
+    html: layout([
+      paragraph(`Olá, ${escapeHtml(name)}.`),
+      paragraph(
+        `A solicitação de devolução/reembolso do pedido <strong>${safeCode}</strong> foi recusada. Motivo: ${safeReason}`,
+      ),
+      paragraph(
+        'Se quiser contestar, responda pelo chat do pedido ou acesse a página do pedido.',
+      ),
+      button('Ver pedido', orderLink),
+    ]),
+    text: plain([
+      `Olá, ${name}.`,
+      '',
+      `A solicitação de devolução/reembolso do pedido ${orderCode} foi recusada.`,
+      `Motivo: ${reason.trim() || 'Motivo não informado.'}`,
+      'Se quiser contestar, responda pelo chat do pedido ou acesse a página do pedido:',
+      orderLink,
+    ]),
+  };
+}
+
 export function newsletterProductTemplate(
   productName: string,
   priceLabel: string,

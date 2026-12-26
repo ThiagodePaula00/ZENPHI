@@ -73,6 +73,52 @@ export function returnEligibility(input: {
   return { eligible: true, deadlineAt: deadline.toISOString(), reason: 'ok' };
 }
 
+export type ReturnRefundSummary = {
+  status: ReturnStatus;
+  refundAmountCents: number;
+  items: readonly { orderItemId: string; quantity: number }[];
+};
+
+/**
+ * True when a finalized refund (`refunded`) already covers every order item or
+ * the full paid amount. In that case a new return must stay blocked.
+ */
+export function isOrderFullyRefunded(input: {
+  items: readonly { id: string; quantity: number }[];
+  returns: readonly ReturnRefundSummary[];
+  totalCents: number;
+}): boolean {
+  const refunded = input.returns.filter((item) => item.status === 'refunded');
+
+  if (refunded.length === 0) return false;
+
+  if (input.totalCents > 0) {
+    const amount = refunded.reduce(
+      (sum, item) => sum + item.refundAmountCents,
+      0,
+    );
+
+    if (amount >= input.totalCents) return true;
+  }
+
+  if (input.items.length === 0) return false;
+
+  const byItem = new Map<string, number>();
+
+  for (const ret of refunded) {
+    for (const line of ret.items) {
+      byItem.set(
+        line.orderItemId,
+        (byItem.get(line.orderItemId) ?? 0) + line.quantity,
+      );
+    }
+  }
+
+  return input.items.every(
+    (item) => (byItem.get(item.id) ?? 0) >= item.quantity,
+  );
+}
+
 /** Postage deadline for withdrawal returns (7 calendar days by default). */
 export function postageDeadline(
   now: Date = new Date(),
@@ -225,7 +271,7 @@ export function whatsappLink(phone: string | null | undefined): string | null {
 
   if (!parsed.ok || !parsed.phone) return null;
 
-  return `https://wa.me/${parsed.phone}`;
+  return `https://api.whatsapp.com/send?phone=${parsed.phone}`;
 }
 
 /**

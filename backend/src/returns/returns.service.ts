@@ -13,6 +13,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 
 import { logEvent } from '../common/logging.js';
 import { envInt } from '../common/rate-limit.service.js';
+import { EmailQueue } from '../email/email.queue.js';
 import type {
   OrderStatus,
   ReturnRejectionCode,
@@ -54,6 +55,7 @@ import {
   shouldProcessRefund,
   whatsappLink,
 } from './return-rules.js';
+import { enqueueReturnEmail } from './return-email.js';
 import { ReturnsQueue } from './returns.queue.js';
 import type {
   AdminReturnList,
@@ -112,6 +114,7 @@ export class ReturnsService {
     private readonly imagePipe: ParseImagePipe,
     private readonly storage: StorageService,
     private readonly queue: ReturnsQueue,
+    private readonly emailQueue: EmailQueue,
   ) {}
 
   async create(
@@ -245,18 +248,19 @@ export class ReturnsService {
           );
         }
 
-        // Rounding can add at most a few cents; keep the order cap.
+        // Rounding can add at most a few cents; keep the order cap across
+        // every line, never only the first one.
         if (totalRefund > remaining) {
           let excess = totalRefund - remaining;
 
-          lines = lines.map((line, index) => {
-            if (index === 0 && excess > 0) {
+          lines = lines
+            .map((line) => {
+              if (excess <= 0) return line;
               const cut = Math.min(excess, line.lineRefundCents);
               excess -= cut;
               return { ...line, lineRefundCents: line.lineRefundCents - cut };
-            }
-            return line;
-          });
+            })
+            .filter((line) => line.lineRefundCents > 0);
           totalRefund = lines.reduce(
             (sum, line) => sum + line.lineRefundCents,
             0,
@@ -498,8 +502,75 @@ export class ReturnsService {
       );
     }
 
+    await enqueueReturnEmail(this.emailQueue, 'return-approved', returnId);
+
     logEvent('info', 'admin_action', {
       action: 'return.approve',
+      userId: adminId,
+      returnId,
+      orderId: info.orderId,
+    });
+
+    return this.getReturnView(info.orderId, returnId);
+  }
+
+  /** Admin: requeues a refund whose automatic attempts were exhausted. */
+  async retryRefund(returnId: string, adminId: string): Promise<ReturnView> {
+    const info = await this.dataSource.transaction(async (manager) => {
+      const rows = (await manager.query(
+        `SELECT r.id, r.order_id AS "orderId", r.status
+           FROM order_returns r WHERE r.id = $1 FOR UPDATE`,
+        [returnId],
+      )) as { id: string; orderId: string; status: ReturnStatus }[];
+      const current = rows[0];
+
+      if (!current) {
+        throw new NotFoundException('Solicitação de devolução não encontrada.');
+      }
+
+      if (
+        current.status !== 'refund_failed' ||
+        !canTransitionReturn(current.status, 'refund_processing')
+      ) {
+        throw new ConflictException(
+          'Esta solicitação não está com falha no reembolso.',
+        );
+      }
+
+      await manager.query(
+        `UPDATE order_returns
+            SET status = 'refund_processing', refund_error = NULL,
+                updated_at = now()
+          WHERE id = $1`,
+        [returnId],
+      );
+
+      return current;
+    });
+
+    try {
+      await this.queue.enqueueRefund(returnId);
+    } catch (error) {
+      await this.dataSource
+        .query(
+          `UPDATE order_returns
+              SET status = 'refund_failed',
+                  refund_error = 'Não foi possível reenfileirar o reembolso.',
+                  updated_at = now()
+            WHERE id = $1 AND status = 'refund_processing'`,
+          [returnId],
+        )
+        .catch(() => undefined);
+      this.logger.error(
+        `Could not requeue refund: returnId=${returnId} error=${error instanceof Error ? error.name : 'error'}`,
+      );
+      throw new ServiceUnavailableException(
+        'Não foi possível reenfileirar o reembolso agora. Tente novamente.',
+      );
+    }
+
+    logEvent('info', 'admin_action', {
+      action: 'return.retry_refund',
       userId: adminId,
       returnId,
       orderId: info.orderId,
@@ -597,6 +668,8 @@ export class ReturnsService {
         `Could not post return rejection message: returnId=${returnId} error=${error instanceof Error ? error.name : 'error'}`,
       );
     }
+
+    await enqueueReturnEmail(this.emailQueue, 'return-rejected', returnId);
 
     logEvent('info', 'admin_action', {
       action: 'return.reject',

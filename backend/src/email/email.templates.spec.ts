@@ -11,6 +11,8 @@ import {
   emailChangeNotifyTemplate,
   passwordChangedTemplate,
   passwordResetTemplate,
+  returnApprovedTemplate,
+  returnRejectedTemplate,
   verifyEmailTemplate,
   welcomeTemplate,
 } from './email.templates.js';
@@ -66,6 +68,28 @@ describe('email templates', () => {
       expect(template.text).toContain(LINK);
       expect(template.subject.length).toBeGreaterThan(0);
     }
+  });
+
+  it('gera avisos de reembolso aprovado e recusado com motivo escapado', () => {
+    const link = 'http://localhost:3003/pedidos/abc';
+    const approved = returnApprovedTemplate('Ana', 'ZEN-1', 'R$ 10,00', link);
+
+    expect(approved.subject).toContain('Reembolso aprovado');
+    expect(approved.html).toContain('ZEN-1');
+    expect(approved.html).toContain('R$ 10,00');
+    expect(approved.text).toContain(link);
+
+    const rejected = returnRejectedTemplate(
+      'Ana',
+      'ZEN-1',
+      '<script>x</script> defeito não comprovado',
+      link,
+    );
+
+    expect(rejected.subject).toContain('recusada');
+    expect(rejected.html).not.toContain('<script>');
+    expect(rejected.html).toContain('&lt;script&gt;x&lt;/script&gt;');
+    expect(rejected.text).toContain(link);
   });
 
   it('gera HTML e texto em pt-BR para os avisos de segurança', () => {

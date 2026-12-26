@@ -37,12 +37,25 @@ export class ReturnsQueue {
   async enqueueRefund(returnId: string): Promise<void> {
     if (!isUuid(returnId)) throw new Error('Invalid return id.');
 
+    const jobId = refundJobId(returnId);
+    const existing = await this.queue.getJob(jobId);
+
+    // A retry after `refund_failed` reuses the deterministic job id. Release a
+    // finished job first, otherwise BullMQ would silently keep the old one.
+    if (existing) {
+      const state = await existing.getState();
+
+      if (state === 'failed' || state === 'completed') {
+        await existing.remove();
+      }
+    }
+
     await this.queue.add(
       RETURN_REFUND_JOB,
       { returnId },
       {
         ...RETURN_REFUND_JOB_OPTIONS,
-        jobId: refundJobId(returnId),
+        jobId,
       },
     );
   }

@@ -48,7 +48,10 @@ import type {
 import { enqueueOrderEmail } from './order-email.js';
 import { PaymentsService } from './payments.service.js';
 import { loadOrderReturns } from '../returns/return-queries.js';
-import { returnEligibility } from '../returns/return-rules.js';
+import {
+  isOrderFullyRefunded,
+  returnEligibility,
+} from '../returns/return-rules.js';
 
 type OrderOwner = { id: string; email: string; name: string };
 
@@ -417,7 +420,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
               (SELECT oi.image_url FROM order_items oi WHERE oi.order_id = o.id ORDER BY oi.created_at, oi.id LIMIT 1) AS "imageUrl",
               (SELECT json_build_object('id', oi.id, 'productSlug', p.slug)
                  FROM order_items oi JOIN products p ON p.id = oi.product_id
-                 LEFT JOIN product_reviews r ON r.product_id = oi.product_id AND r.user_id = o.user_id
+                 LEFT JOIN product_reviews r ON r.order_item_id = oi.id
                 WHERE oi.order_id = o.id AND o.status = 'delivered' AND r.id IS NULL
                   AND p.status = 'active' AND p.is_active = true
                 ORDER BY oi.created_at, oi.id LIMIT 1) AS "reviewTarget"
@@ -966,8 +969,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
               i.size, i.color_name AS "colorName", i.image_url AS "imageUrl",
               i.unit_price_cents AS "unitPriceCents", i.quantity,
               i.line_total_cents AS "lineTotalCents",
-              EXISTS(SELECT 1 FROM product_reviews r JOIN orders o ON o.user_id = r.user_id
-                      WHERE r.product_id = i.product_id AND o.id = i.order_id) AS reviewed
+              EXISTS(SELECT 1 FROM product_reviews r
+                      WHERE r.order_item_id = i.id) AS reviewed
          FROM order_items i WHERE i.order_id = $1 ORDER BY i.created_at, i.id`,
       [orderId],
     )) as OrderItemView[];
@@ -1000,6 +1003,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       deliveredAt: order.deliveredAt,
       windowDays: envInt(process.env, 'RETURN_WINDOW_DAYS', 30),
     });
+    const returnCompleted = isOrderFullyRefunded({
+      items,
+      returns,
+      totalCents: order.totalCents,
+    });
 
     return {
       ...order,
@@ -1010,8 +1018,9 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       returns,
       canCancel: canUserCancel(order.status),
       canRetryPayment: canRetryPayment(order.status),
-      canRequestReturn: eligibility.eligible,
+      canRequestReturn: eligibility.eligible && !returnCompleted,
       returnDeadlineAt: eligibility.deadlineAt,
+      returnCompleted,
     };
   }
 
@@ -1021,7 +1030,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id
          JOIN products p ON p.id = oi.product_id
-         LEFT JOIN product_reviews r ON r.product_id = oi.product_id AND r.user_id = o.user_id
+         LEFT JOIN product_reviews r ON r.order_item_id = oi.id
         WHERE oi.order_id = $1 AND o.status = 'delivered' AND r.id IS NULL
           AND p.status = 'active' AND p.is_active = true
         ORDER BY oi.created_at, oi.id LIMIT 1`,
@@ -1197,8 +1206,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
     await manager.query(
       `UPDATE orders
-          SET status = $2,
-              delivered_at = CASE WHEN $2 = 'delivered' THEN COALESCE(delivered_at, now()) ELSE delivered_at END,
+          SET status = $2::order_status,
+              delivered_at = CASE WHEN $2::order_status = 'delivered' THEN COALESCE(delivered_at, now()) ELSE delivered_at END,
               updated_at = now()
         WHERE id = $1`,
       [orderId, next],

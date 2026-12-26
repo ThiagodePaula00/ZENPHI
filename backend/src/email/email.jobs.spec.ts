@@ -57,6 +57,18 @@ describe('email jobs', () => {
     }
   });
 
+  it('aceita payload de decisão de devolução apenas com returnId UUID', () => {
+    expect(
+      validateEmailJobPayload('return-approved', { returnId: UUID }),
+    ).toEqual({ returnId: UUID });
+    expect(
+      validateEmailJobPayload('return-rejected', { returnId: UUID }),
+    ).toEqual({ returnId: UUID });
+    expect(
+      validateEmailJobPayload('return-approved', { returnId: 'bad' }),
+    ).toBeNull();
+  });
+
   it('monta jobId determinístico sem dois-pontos e não numérico', () => {
     expect(buildJobId('email-verify', UUID)).toBe(`email-verify-${UUID}`);
     expect(() => buildJobId('a:b')).toThrow();

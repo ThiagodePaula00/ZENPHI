@@ -79,6 +79,7 @@ export type OrderView = {
   canRetryPayment: boolean;
   canRequestReturn: boolean;
   returnDeadlineAt: string | null;
+  returnCompleted: boolean;
   customer?: CustomerView | null;
 };
 

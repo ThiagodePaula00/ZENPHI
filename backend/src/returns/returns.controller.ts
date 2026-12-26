@@ -101,6 +101,15 @@ export class AdminReturnsController {
     return this.returns.approve(id, user.id);
   }
 
+  @Post(':id/retry-refund')
+  @HttpCode(200)
+  retryRefund(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.returns.retryRefund(id, user.id);
+  }
+
   @Post(':id/reject')
   @HttpCode(200)
   reject(

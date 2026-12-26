@@ -18,6 +18,8 @@ import {
   newsletterProductTemplate,
   orderDeliveredTemplate,
   orderPaidTemplate,
+  returnApprovedTemplate,
+  returnRejectedTemplate,
   passwordChangedTemplate,
   passwordResetTemplate,
   verifyEmailTemplate,
@@ -45,6 +47,19 @@ type OrderForEmail = {
   code: string;
   status: string;
   totalCents: number;
+  userName: string;
+  userEmail: string;
+};
+
+type ReturnForEmail = {
+  id: string;
+  status: string;
+  track: string;
+  refundAmountCents: number;
+  rejectionCode: string | null;
+  rejectionReason: string | null;
+  orderId: string;
+  orderCode: string;
   userName: string;
   userEmail: string;
 };
@@ -417,6 +432,49 @@ export class EmailJobsService {
         return;
       }
 
+      case 'return-approved': {
+        const item = await this.findReturn(payload.returnId);
+        if (
+          !item ||
+          !['refund_processing', 'refunded', 'refund_failed'].includes(
+            item.status,
+          )
+        ) {
+          return;
+        }
+
+        await this.deliverPlain(
+          item.userEmail,
+          returnApprovedTemplate(
+            item.userName,
+            item.orderCode,
+            MONEY_FORMAT.format(item.refundAmountCents / 100),
+            `${frontendUrl()}/pedidos/${item.orderId}`,
+          ),
+          jobId,
+          name,
+        );
+        return;
+      }
+
+      case 'return-rejected': {
+        const item = await this.findReturn(payload.returnId);
+        if (!item || item.status !== 'rejected') return;
+
+        await this.deliverPlain(
+          item.userEmail,
+          returnRejectedTemplate(
+            item.userName,
+            item.orderCode,
+            item.rejectionReason ?? '',
+            `${frontendUrl()}/pedidos/${item.orderId}`,
+          ),
+          jobId,
+          name,
+        );
+        return;
+      }
+
       case 'newsletter-product': {
         const subscriber = await this.findSubscriber(payload.subscriberId);
         if (!subscriber || !subscriber.isActive) return;
@@ -584,6 +642,24 @@ export class EmailJobsService {
         WHERE o.id = $1`,
       [orderId],
     )) as OrderForEmail[];
+
+    return rows[0] ?? null;
+  }
+
+  private async findReturn(returnId: string): Promise<ReturnForEmail | null> {
+    const rows = (await this.dataSource.query(
+      `SELECT r.id, r.status, r.track,
+              r.refund_amount_cents AS "refundAmountCents",
+              r.rejection_code AS "rejectionCode",
+              r.rejection_reason AS "rejectionReason",
+              r.order_id AS "orderId", o.code AS "orderCode",
+              u.name AS "userName", u.email AS "userEmail"
+         FROM order_returns r
+         JOIN orders o ON o.id = r.order_id
+         JOIN users u ON u.id = o.user_id
+        WHERE r.id = $1`,
+      [returnId],
+    )) as ReturnForEmail[];
 
     return rows[0] ?? null;
   }
