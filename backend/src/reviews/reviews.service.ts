@@ -64,7 +64,7 @@ export class ReviewsService {
       `SELECT i.id, o.code, i.size, i.color_name AS "colorName"
        FROM order_items i JOIN orders o ON o.id = i.order_id
        JOIN products p ON p.id = i.product_id
-       LEFT JOIN product_reviews r ON r.product_id = i.product_id AND r.user_id = o.user_id
+       LEFT JOIN product_reviews r ON r.order_item_id = i.id
        WHERE o.user_id = $1 AND o.status = 'delivered' AND p.slug = $2 AND r.id IS NULL
        ORDER BY o.created_at DESC`,
       [userId, slug],
@@ -76,12 +76,12 @@ export class ReviewsService {
       `SELECT i.product_id AS "productId", r.id AS "reviewId"
        FROM order_items i JOIN orders o ON o.id = i.order_id
        JOIN products p ON p.id = i.product_id
-       LEFT JOIN product_reviews r ON r.product_id = i.product_id AND r.user_id = o.user_id
+       LEFT JOIN product_reviews r ON r.order_item_id = i.id
        WHERE i.id = $1 AND o.user_id = $2 AND o.status = 'delivered' AND p.slug = $3`,
       [dto.orderItemId, userId, slug],
     ) as { productId: string; reviewId: string | null }[];
     if (!item) throw new ForbiddenException('Somente compras entregues podem ser avaliadas.');
-    if (item.reviewId) throw new ConflictException('Você já avaliou este produto.');
+    if (item.reviewId) throw new ConflictException('Você já avaliou este item deste pedido.');
 
     const stored: { filename: string; url: string }[] = [];
     try {
@@ -98,7 +98,7 @@ export class ReviewsService {
          ON CONFLICT DO NOTHING RETURNING id`,
         [dto.orderItemId, userId, slug, dto.rating, dto.comment, JSON.stringify(stored.map((image) => image.url))],
       ) as { id: string }[];
-      if (!rows[0]) throw new ConflictException('Você já avaliou este produto.');
+      if (!rows[0]) throw new ConflictException('Você já avaliou este item deste pedido.');
       return { id: rows[0].id };
     } catch (error) {
       await Promise.allSettled(stored.map((image) => this.storage.delete(image.filename)));

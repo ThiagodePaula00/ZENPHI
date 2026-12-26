@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { CreateReviewDto } from './reviews.dto.js';
 import { ReviewsService } from './reviews.service.js';
-import { OneReviewPerProduct1768000000003 } from '../database/migrations/010-one-review-per-product.js';
+import { ReviewPerOrder1768000000006 } from '../database/migrations/013-review-per-order.js';
 
 describe('avaliações de produtos', () => {
   const orderItemId = '00000000-0000-4000-8000-000000000001';
@@ -38,29 +38,32 @@ describe('avaliações de produtos', () => {
     expect(query).toHaveBeenCalledOnce();
   });
 
-  it('impede que o usuário avalie o mesmo produto mais de uma vez', async () => {
+  it('impede que o usuário avalie o mesmo item do pedido mais de uma vez', async () => {
     const query = vi.fn().mockResolvedValue([{ productId: 'product', reviewId: 'review' }]);
     const service = new ReviewsService({ query } as never, {} as never, {} as never, {} as never);
-    await expect(service.create('user', 'produto', { orderItemId, rating: 5, comment: 'Bom' }, [])).rejects.toThrow();
+    await expect(service.create('user', 'produto', { orderItemId, rating: 5, comment: 'Bom' }, [])).rejects.toThrow('Você já avaliou este item deste pedido.');
     expect(query).toHaveBeenCalledOnce();
-    expect(query.mock.calls[0]?.[0]).toContain('r.product_id = i.product_id AND r.user_id = o.user_id');
+    expect(query.mock.calls[0]?.[0]).toContain('r.order_item_id = i.id');
   });
 
-  it('cria a restrição única de usuário e produto em uma migração compatível', async () => {
-    const query = vi.fn().mockResolvedValueOnce([]);
-    const migration = new OneReviewPerProduct1768000000003();
+  it('remove a restrição única por produto para permitir avaliar outra compra', async () => {
+    const query = vi.fn().mockResolvedValue(undefined);
+    const migration = new ReviewPerOrder1768000000006();
 
     await migration.up({ query } as never);
+    expect(query.mock.calls[0]?.[0]).toContain(
+      'DROP CONSTRAINT IF EXISTS product_reviews_user_product_unique',
+    );
 
-    expect(query).toHaveBeenCalledTimes(2);
+    await migration.down({ query } as never);
     expect(query.mock.calls[1]?.[0]).toContain('UNIQUE (user_id, product_id)');
   });
 
-  it('só disponibiliza compras entregues sem avaliação do usuário para o produto', async () => {
+  it('só disponibiliza compras entregues cujo item do pedido ainda não foi avaliado', async () => {
     const query = vi.fn().mockResolvedValue([]);
     const service = new ReviewsService({ query } as never, {} as never, {} as never, {} as never);
     await expect(service.eligible('user', 'produto')).resolves.toEqual([]);
-    expect(query.mock.calls[0]?.[0]).toContain('r.product_id = i.product_id AND r.user_id = o.user_id');
+    expect(query.mock.calls[0]?.[0]).toContain('r.order_item_id = i.id');
   });
 
   it('publica a nota com meia estrela e as fotos armazenadas', async () => {
