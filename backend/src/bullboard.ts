@@ -13,6 +13,7 @@ import { bullConnection } from './config/redis.js';
 import {
   EMAIL_QUEUE,
   QUEUE_PREFIX,
+  RETURNS_QUEUE,
   UPLOADS_QUEUE,
 } from './queue/queue.constants.js';
 
@@ -89,6 +90,7 @@ async function bootstrap() {
   const queues = [
     new Queue(EMAIL_QUEUE, { connection, prefix: QUEUE_PREFIX }),
     new Queue(UPLOADS_QUEUE, { connection, prefix: QUEUE_PREFIX }),
+    new Queue(RETURNS_QUEUE, { connection, prefix: QUEUE_PREFIX }),
   ];
 
   const serverAdapter = new ExpressAdapter();

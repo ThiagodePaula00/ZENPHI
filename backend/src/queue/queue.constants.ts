@@ -1,6 +1,7 @@
 /** BullMQ queue names. Server-side constants only, never user input. */
 export const EMAIL_QUEUE = 'emails';
 export const UPLOADS_QUEUE = 'uploads';
+export const RETURNS_QUEUE = 'returns';
 
 /** Prefix for every BullMQ key in Redis. */
 export const QUEUE_PREFIX = 'zenphi';
@@ -28,6 +29,26 @@ export const UPLOAD_JOB = 'process-image';
 
 /** Prefix for validation errors that must not be retried by the worker. */
 export const INVALID_IMAGE_PREFIX = 'invalid-image:';
+
+/** Delayed job that expires a withdrawal return past its postage deadline. */
+export const RETURN_EXPIRE_JOB = 'return-expire';
+
+/** Refund job processed after the admin approves the return inspection. */
+export const RETURN_REFUND_JOB = 'return-refund';
+
+export const RETURN_EXPIRE_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: 'exponential' as const, delay: 30_000 },
+  removeOnComplete: true,
+  removeOnFail: { age: 7 * 24 * 3600, count: 500 },
+};
+
+export const RETURN_REFUND_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: 'exponential' as const, delay: 30_000 },
+  removeOnComplete: { age: 24 * 3600, count: 500 },
+  removeOnFail: { age: 7 * 24 * 3600, count: 500 },
+};
 
 /**
  * Image jobs carry only a random temp filename, never the image bytes.

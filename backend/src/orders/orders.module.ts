@@ -33,5 +33,6 @@ import { SimulatedPaymentGateway } from './simulated-payment.gateway.js';
       },
     },
   ],
+  exports: [OrdersService, PaymentsService, PAYMENT_GATEWAY],
 })
 export class OrdersModule {}

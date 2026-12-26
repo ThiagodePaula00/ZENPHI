@@ -42,7 +42,9 @@ async function proxy(
   if (hasBody) {
     try {
       const mediaUpload = contentType?.startsWith("multipart/form-data") &&
-        (path[0] === "product-reviews" || path[0] === "profile-photo");
+        (path[0] === "product-reviews" ||
+          path[0] === "profile-photo" ||
+          (path[0] === "orders" && path[2] === "returns"));
       body = mediaUpload
         ? await readBytesWithLimit(request, 21 * 1024 * 1024)
         : await readBodyWithLimit(request, BACKEND_BODY_LIMIT);

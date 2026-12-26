@@ -31,3 +31,8 @@ export const EMAIL_WORKER_OPTIONS = {
 export const UPLOAD_WORKER_OPTIONS = {
   concurrency: positiveInt('UPLOAD_WORKER_CONCURRENCY', 2),
 };
+
+/** Return expiry and refund jobs make external calls; keep concurrency low. */
+export const RETURN_WORKER_OPTIONS = {
+  concurrency: positiveInt('RETURN_WORKER_CONCURRENCY', 2),
+};

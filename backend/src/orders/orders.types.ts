@@ -4,6 +4,7 @@ import type {
   PaymentMethod,
   PaymentStatus,
 } from '../database/enums.js';
+import type { ReturnView } from '../returns/returns.types.js';
 
 export type OrderItemView = {
   reviewed?: boolean;
@@ -41,6 +42,8 @@ export type OrderMessageView = {
   id: string;
   sender: OrderMessageSender;
   body: string;
+  attachments: string[];
+  whatsappUrl: string | null;
   createdAt: Date | string;
   readAt: Date | string | null;
 };
@@ -64,14 +67,18 @@ export type OrderView = {
   currency: string;
   paidAt: Date | string | null;
   canceledAt: Date | string | null;
+  deliveredAt: Date | string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
   items: OrderItemView[];
   events: OrderEventView[];
   payments: PaymentView[];
   messages: OrderMessageView[];
+  returns: ReturnView[];
   canCancel: boolean;
   canRetryPayment: boolean;
+  canRequestReturn: boolean;
+  returnDeadlineAt: string | null;
   customer?: CustomerView | null;
 };
 

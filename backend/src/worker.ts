@@ -11,7 +11,10 @@ async function bootstrap() {
   // Closes BullMQ worker and Redis connections on SIGTERM/SIGINT.
   app.enableShutdownHooks();
 
-  Logger.log('Worker started: consuming e-mail and upload jobs.', 'Worker');
+  Logger.log(
+    'Worker started: consuming e-mail, upload and return jobs.',
+    'Worker',
+  );
 }
 
 await bootstrap();

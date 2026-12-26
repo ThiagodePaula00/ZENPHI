@@ -1,5 +1,6 @@
 "use client";
 
+import { IconBrandWhatsapp, IconTruckReturn } from "@tabler/icons-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,12 +22,21 @@ import {
   type OrderMessage,
   type PaymentMethod,
 } from "../../lib/orders";
+import {
+  RETURN_REJECTION_LABELS,
+  RETURN_STATUS_LABELS,
+  RETURN_TRACK_LABELS,
+  TEST_RETURN_ADDRESS,
+  formatReturnDate,
+  reasonLabel,
+} from "../../lib/returns";
 import { onOrderEvent } from "../../lib/socket";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
 import OrderProgress from "../OrderProgress";
 import PaymentForm from "../PaymentForm";
 import PixQrCode from "../PixQrCode";
 import ReviewLink from "../ReviewLink";
+import ReturnModal from "./ReturnModal";
 
 const primaryButton =
   "flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.62rem] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40";
@@ -71,6 +81,7 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
   const retryKey = useRef<string>(newKey());
 
   useEffect(() => {
@@ -318,6 +329,15 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
     }
   }
 
+  async function reloadOrder() {
+    try {
+      const updated = await apiFetch<OrderDetailType>(`/orders/${orderId}`);
+      setOrder(updated);
+    } catch {
+      // Keep the current state; the socket/poll will refresh it later.
+    }
+  }
+
   return (
     <div className="flex flex-col gap-10 text-left">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -359,9 +379,32 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
         ) : null}
 
         {order.status === "delivered" ? (
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <p className="text-xs text-foreground-muted">Pedido entregue. Obrigado pela compra.</p>
-            {reviewableItem && <ReviewLink item={reviewableItem} plural={order.items.length > 1} />}
+          <div className="mt-2 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-xs text-foreground-muted">Pedido entregue. Obrigado pela compra.</p>
+              {reviewableItem && <ReviewLink item={reviewableItem} plural={order.items.length > 1} />}
+            </div>
+            {order.canRequestReturn ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className={outlineButton}
+                  onClick={() => setReturnModalOpen(true)}
+                >
+                  <IconTruckReturn className="size-4" stroke={1.75} aria-hidden="true" />
+                  Solicitar devolução/reembolso
+                </button>
+                {order.returnDeadlineAt ? (
+                  <p className="text-[0.68rem] text-foreground-muted">
+                    Prazo para solicitar: até {formatReturnDate(order.returnDeadlineAt)}.
+                  </p>
+                ) : null}
+              </div>
+            ) : (order.returns?.length ?? 0) === 0 ? (
+              <p className="text-[0.68rem] text-foreground-muted">
+                O prazo para solicitar devolução/reembolso deste pedido terminou.
+              </p>
+            ) : null}
           </div>
         ) : null}
         {order.status === "shipped" && (
@@ -528,6 +571,83 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
         </div>
       </section>
 
+      {order.returns && order.returns.length > 0 ? (
+        <section aria-labelledby="order-returns-title">
+          <h2
+            id="order-returns-title"
+            className="text-[0.72rem] uppercase tracking-[0.18em]"
+          >
+            Devoluções e reembolsos
+          </h2>
+          <ul className="mt-4 flex flex-col gap-3">
+            {order.returns.map((item) => (
+              <li key={item.id} className="rounded-sm border border-border p-4 text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-[0.62rem] uppercase tracking-[0.14em]">
+                    {RETURN_TRACK_LABELS[item.track]} · {reasonLabel(item.reasonCode)}
+                  </p>
+                  <span className="uppercase tracking-[0.12em] text-foreground-muted">
+                    {RETURN_STATUS_LABELS[item.status]}
+                  </span>
+                </div>
+                <ul className="mt-2 flex flex-col gap-1 text-foreground-muted">
+                  {item.items.map((line) => (
+                    <li key={line.orderItemId}>
+                      {line.quantity}× {line.productName} · {line.size.toUpperCase()} /{" "}
+                      {line.colorName} — {formatPrice(line.lineRefundCents)}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2">
+                  Reembolso: <strong>{formatPrice(item.refundAmountCents)}</strong>
+                </p>
+                {item.track === "WITHDRAWAL" && item.status === "pending_receipt" ? (
+                  <div className="mt-2 flex flex-col gap-1 text-foreground-muted">
+                    {item.postageDeadlineAt ? (
+                      <p>
+                        Prazo de 7 dias corridos para postagem, até{" "}
+                        {formatReturnDate(item.postageDeadlineAt)}.
+                      </p>
+                    ) : null}
+                    <p>
+                      Envie para:{" "}
+                      <strong className="text-foreground">{TEST_RETURN_ADDRESS}</strong>
+                    </p>
+                  </div>
+                ) : null}
+                {item.rejectionReason ? (
+                  <p className="mt-2 text-foreground-muted">
+                    {RETURN_REJECTION_LABELS[item.rejectionCode ?? "OTHER"] ?? "Recusa"}:{" "}
+                    {item.rejectionReason}
+                  </p>
+                ) : null}
+                {item.photos.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {item.photos.map((url, index) => (
+                      <a
+                        key={url}
+                        href={publicUploadUrl(url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="relative size-16 overflow-hidden rounded-sm border border-border"
+                      >
+                        <Image
+                          src={publicUploadUrl(url)}
+                          alt={`Foto ${index + 1} da devolução`}
+                          fill
+                          sizes="64px"
+                          className="object-cover"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section aria-labelledby="order-payment-title">
         <h2
           id="order-payment-title"
@@ -590,6 +710,38 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
                   <p className="mt-1 break-words whitespace-pre-wrap">
                     {item.body}
                   </p>
+                  {item.attachments && item.attachments.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {item.attachments.map((url, index) => (
+                        <a
+                          key={url}
+                          href={publicUploadUrl(url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="relative size-16 overflow-hidden rounded-sm border border-border/60"
+                        >
+                          <Image
+                            src={publicUploadUrl(url)}
+                            alt={`Foto anexada ${index + 1}`}
+                            fill
+                            sizes="64px"
+                            className="object-cover"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                  {item.whatsappUrl ? (
+                    <a
+                      href={item.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-full border border-emerald-600/60 bg-emerald-500/10 px-4 text-[0.58rem] uppercase tracking-[0.14em] text-emerald-700 transition-opacity hover:opacity-80 dark:text-emerald-400"
+                    >
+                      <IconBrandWhatsapp className="size-4" stroke={1.75} aria-hidden="true" />
+                      Falar no WhatsApp
+                    </a>
+                  ) : null}
                 </li>
               ))
             )}
@@ -635,6 +787,14 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
           </button>
         ) : null}
       </div>
+
+      {returnModalOpen ? (
+        <ReturnModal
+          order={order}
+          onClose={() => setReturnModalOpen(false)}
+          onChanged={reloadOrder}
+        />
+      ) : null}
     </div>
   );
 }

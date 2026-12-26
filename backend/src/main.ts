@@ -67,7 +67,8 @@ async function bootstrap() {
       const mediaUpload = request.is('multipart/form-data') &&
         (request.path === '/admin/uploads' ||
           request.path.startsWith('/product-reviews/') ||
-          request.path === '/profile-photo');
+          request.path === '/profile-photo' ||
+          /^\/orders\/[^/]+\/returns$/i.test(request.path));
       const limit = mediaUpload ? uploadMaxBytes() * 4 + 64 * 1024 : bodyLimit.bytes;
       if (!/^\d+$/.test(raw.trim()) || Number(raw) > limit) {
         response.status(413).json({

@@ -84,6 +84,58 @@ export const ORDER_MESSAGE_SENDERS = ['user', 'admin'] as const;
 
 export type OrderMessageSender = (typeof ORDER_MESSAGE_SENDERS)[number];
 
+export const RETURN_TRACKS = ['WITHDRAWAL', 'DEFECT'] as const;
+
+export type ReturnTrack = (typeof RETURN_TRACKS)[number];
+
+export const WITHDRAWAL_REASON_CODES = [
+  'SIZE_TOO_SMALL_OR_LARGE',
+  'WRONG_VARIANT_PICKED',
+  'CHANGED_MIND',
+  'NOT_AS_EXPECTED_STYLE',
+  'OTHER_WITHDRAWAL',
+] as const;
+
+export const DEFECT_REASON_CODES = [
+  'DAMAGED_ITEM',
+  'WRONG_ITEM_SENT',
+  'MISSING_PARTS',
+  'OTHER_DEFECT',
+] as const;
+
+export const RETURN_REASON_CODES = [
+  ...WITHDRAWAL_REASON_CODES,
+  ...DEFECT_REASON_CODES,
+] as const;
+
+export type ReturnReasonCode = (typeof RETURN_REASON_CODES)[number];
+
+export const RETURN_ACTIVE_STATUSES = [
+  'pending_receipt',
+  'refund_processing',
+  'refund_failed',
+] as const;
+
+export const RETURN_STATUSES = [
+  'pending_receipt',
+  'refund_processing',
+  'refunded',
+  'refund_failed',
+  'rejected',
+  'expired',
+] as const;
+
+export type ReturnStatus = (typeof RETURN_STATUSES)[number];
+
+export const RETURN_REJECTION_CODES = [
+  'DEFECT_NOT_PROVEN',
+  'INSPECTION_FAILED',
+  'DEADLINE_EXPIRED',
+  'OTHER',
+] as const;
+
+export type ReturnRejectionCode = (typeof RETURN_REJECTION_CODES)[number];
+
 export function isProductCategory(value: unknown): value is ProductCategory {
   return PRODUCT_CATEGORIES.includes(value as ProductCategory);
 }

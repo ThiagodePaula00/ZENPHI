@@ -1,5 +1,6 @@
 import type { ProductSize } from "./api";
 import { apiFetch } from "./auth";
+import type { OrderReturn } from "./returns";
 
 export type OrderStatus =
   | "pending_payment"
@@ -51,6 +52,8 @@ export type OrderMessage = {
   id: string;
   sender: "user" | "admin";
   body: string;
+  attachments?: string[];
+  whatsappUrl?: string | null;
   createdAt: string;
   readAt: string | null;
 };
@@ -74,14 +77,18 @@ export type OrderDetail = {
   currency: string;
   paidAt: string | null;
   canceledAt: string | null;
+  deliveredAt: string | null;
   createdAt: string;
   updatedAt: string;
   items: OrderItem[];
   events: OrderEvent[];
   payments: OrderPayment[];
   messages: OrderMessage[];
+  returns: OrderReturn[];
   canCancel: boolean;
   canRetryPayment: boolean;
+  canRequestReturn: boolean;
+  returnDeadlineAt: string | null;
   customer?: OrderCustomer | null;
 };
 

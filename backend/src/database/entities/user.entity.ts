@@ -39,6 +39,9 @@ export class User {
   @Column({ type: 'varchar', length: 254, name: 'pending_email', nullable: true })
   pendingEmail!: string | null;
 
+  @Column({ type: 'varchar', length: 20, name: 'whatsapp_phone', nullable: true })
+  whatsappPhone!: string | null;
+
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   createdAt!: Date;
 

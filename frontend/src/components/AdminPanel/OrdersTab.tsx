@@ -1,7 +1,10 @@
 "use client";
 
+import { IconBrandWhatsapp } from "@tabler/icons-react";
+import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { publicUploadUrl } from "../../lib/api";
 import { ApiError, apiFetch } from "../../lib/auth";
 import { formatPrice } from "../../lib/catalog";
 import {
@@ -15,10 +18,17 @@ import {
   type AdminOrderList,
   type OrderDetail,
 } from "../../lib/orders";
+import {
+  RETURN_REJECTION_LABELS,
+  RETURN_STATUS_LABELS,
+  RETURN_TRACK_LABELS,
+  reasonLabel,
+} from "../../lib/returns";
 import { onOrderEvent } from "../../lib/socket";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
 import OrderProgress from "../OrderProgress";
 import AdminSelect from "./AdminSelect";
+import ReturnActions from "./ReturnActions";
 
 const primaryButton =
   "flex min-h-10 cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.6rem] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40";
@@ -382,6 +392,87 @@ export default function OrdersTab({
           </ul>
         </div>
 
+        {detail.returns && detail.returns.length > 0 ? (
+          <div>
+            <h3 className="text-[0.64rem] uppercase tracking-[0.16em] text-foreground-muted">
+              Devoluções e reembolsos
+            </h3>
+            <ul className="mt-3 flex flex-col gap-3">
+              {detail.returns.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-2 rounded-sm border border-border p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-[0.62rem] uppercase tracking-[0.14em]">
+                      {RETURN_TRACK_LABELS[item.track]} · {reasonLabel(item.reasonCode)}
+                    </span>
+                    <span className="uppercase tracking-[0.12em] text-foreground-muted">
+                      {RETURN_STATUS_LABELS[item.status]}
+                    </span>
+                  </div>
+                  <ul className="flex flex-col gap-1 text-foreground-muted">
+                    {item.items.map((line) => (
+                      <li key={line.orderItemId}>
+                        {line.quantity}× {line.productName} · {line.size.toUpperCase()} /{" "}
+                        {line.colorName} — {formatPrice(line.lineRefundCents)}
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    Reembolso: <strong>{formatPrice(item.refundAmountCents)}</strong>
+                  </p>
+                  {item.description ? (
+                    <p className="whitespace-pre-wrap text-foreground-muted">
+                      {item.description}
+                    </p>
+                  ) : null}
+                  {item.photos.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {item.photos.map((url, index) => (
+                        <a
+                          key={url}
+                          href={publicUploadUrl(url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="relative size-16 overflow-hidden rounded-sm border border-border"
+                        >
+                          <Image
+                            src={publicUploadUrl(url)}
+                            alt={`Foto ${index + 1} da devolução`}
+                            fill
+                            sizes="64px"
+                            className="object-cover"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                  {item.rejectionReason ? (
+                    <p className="text-foreground-muted">
+                      {RETURN_REJECTION_LABELS[item.rejectionCode ?? "OTHER"] ?? "Recusa"}:{" "}
+                      {item.rejectionReason}
+                    </p>
+                  ) : null}
+                  {item.status === "pending_receipt" ? (
+                    <ReturnActions
+                      returnId={item.id}
+                      track={item.track}
+                      onChanged={async () => {
+                        const result = await apiFetch<OrderDetail>(
+                          `/admin/orders/${detail.id}`,
+                        );
+                        setDetail(result);
+                        void reload();
+                      }}
+                    />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         {isPaidOrderStatus(detail.status) ? (
           <div>
             <h3 className="text-[0.64rem] uppercase tracking-[0.16em] text-foreground-muted">
@@ -410,6 +501,38 @@ export default function OrdersTab({
                     <p className="mt-1 break-words whitespace-pre-wrap">
                       {item.body}
                     </p>
+                    {item.attachments && item.attachments.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {item.attachments.map((url, index) => (
+                          <a
+                            key={url}
+                            href={publicUploadUrl(url)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="relative size-16 overflow-hidden rounded-sm border border-border/60"
+                          >
+                            <Image
+                              src={publicUploadUrl(url)}
+                              alt={`Foto anexada ${index + 1}`}
+                              fill
+                              sizes="64px"
+                              className="object-cover"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    ) : null}
+                    {item.whatsappUrl ? (
+                      <a
+                        href={item.whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-full border border-emerald-600/60 bg-emerald-500/10 px-4 text-[0.58rem] uppercase tracking-[0.14em] text-emerald-700 transition-opacity hover:opacity-80 dark:text-emerald-400"
+                      >
+                        <IconBrandWhatsapp className="size-4" stroke={1.75} aria-hidden="true" />
+                        Falar no WhatsApp
+                      </a>
+                    ) : null}
                   </li>
                 ))
               )}

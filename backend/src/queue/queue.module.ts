@@ -5,6 +5,7 @@ import { bullConnection } from '../config/redis.js';
 import {
   EMAIL_QUEUE,
   QUEUE_PREFIX,
+  RETURNS_QUEUE,
   UPLOADS_QUEUE,
 } from './queue.constants.js';
 
@@ -19,6 +20,7 @@ import {
     BullModule.registerQueue(
       { name: EMAIL_QUEUE },
       { name: UPLOADS_QUEUE },
+      { name: RETURNS_QUEUE },
     ),
   ],
   exports: [BullModule],

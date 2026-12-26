@@ -70,6 +70,9 @@ export class Order {
   @Column({ type: 'timestamptz', name: 'canceled_at', nullable: true })
   canceledAt!: Date | null;
 
+  @Column({ type: 'timestamptz', name: 'delivered_at', nullable: true })
+  deliveredAt!: Date | null;
+
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   createdAt!: Date;
 

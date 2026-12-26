@@ -6,6 +6,7 @@ import {
   IconHome,
   IconMail,
   IconPackage,
+  IconTruckReturn,
   IconPlus,
   IconShirt,
   IconTicket,
@@ -27,14 +28,17 @@ import { formatPrice } from "../../lib/catalog";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
 import { AccountDetails } from "../AccountPanel";
 import AdminSelect from "./AdminSelect";
+import AdminWhatsappCard from "./AdminWhatsappCard";
 import CouponsTab from "./CouponsTab";
 import NewsletterTab from "./NewsletterTab";
 import OrdersTab from "./OrdersTab";
+import ReturnsTab from "./ReturnsTab";
 
 type AdminTab =
   | "products"
   | "home"
   | "orders"
+  | "returns"
   | "coupons"
   | "newsletter"
   | "account";
@@ -1418,6 +1422,7 @@ const TABS: { value: AdminTab; label: string; Icon: typeof IconShirt }[] = [
   { value: "products", label: "Produtos", Icon: IconShirt },
   { value: "home", label: "Home", Icon: IconHome },
   { value: "orders", label: "Pedidos", Icon: IconPackage },
+  { value: "returns", label: "Devoluções", Icon: IconTruckReturn },
   { value: "coupons", label: "Cupons", Icon: IconTicket },
   { value: "newsletter", label: "Newsletter", Icon: IconMail },
   { value: "account", label: "Conta", Icon: IconUser },
@@ -1478,13 +1483,13 @@ export default function AdminPanel() {
   return (
     <div className="flex flex-col gap-6 text-left sm:gap-8">
       <div
-        className="relative grid grid-cols-6 gap-1 rounded-md border border-border p-1"
+        className="relative grid grid-cols-7 gap-1 rounded-md border border-border p-1"
         role="tablist"
         aria-label="Seções do painel administrativo"
       >
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-1 z-0 w-[calc(16.6667%_-_0.2917rem)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          className="pointer-events-none absolute top-1 bottom-1 left-1 z-0 w-[calc(14.2857%_-_0.22rem)] rounded-sm bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
           style={{ transform: `translateX(calc(${activeIndex * 100}% + ${activeIndex * 0.25}rem))` }}
         />
         {TABS.map(({ value, label, Icon }) => (
@@ -1502,7 +1507,7 @@ export default function AdminPanel() {
             onClick={() => setTab(value)}
           >
             <Icon className="size-4 shrink-0" stroke={1.75} aria-hidden="true" />
-            <span className="hidden min-[520px]:inline">{label}</span>
+            <span className="hidden min-[640px]:inline">{label}</span>
           </button>
         ))}
       </div>
@@ -1511,9 +1516,15 @@ export default function AdminPanel() {
         {tab === "products" ? <ProductsTab /> : null}
         {tab === "home" ? <HomeTab /> : null}
         {tab === "orders" ? <OrdersTab openOrder={openOrder} /> : null}
+        {tab === "returns" ? <ReturnsTab /> : null}
         {tab === "coupons" ? <CouponsTab /> : null}
         {tab === "newsletter" ? <NewsletterTab /> : null}
-        {tab === "account" ? <AccountDetails /> : null}
+        {tab === "account" ? (
+          <>
+            <AdminWhatsappCard />
+            <AccountDetails />
+          </>
+        ) : null}
       </div>
     </div>
   );

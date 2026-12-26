@@ -33,6 +33,12 @@ export class OrderMessage {
   @Column({ type: 'varchar', length: 2000 })
   body!: string;
 
+  @Column({ type: 'jsonb', default: [] })
+  attachments!: string[];
+
+  @Column({ type: 'varchar', length: 300, name: 'whatsapp_url', nullable: true })
+  whatsappUrl!: string | null;
+
   @Column({ type: 'timestamptz', name: 'read_at', nullable: true })
   readAt!: Date | null;
 

@@ -15,6 +15,8 @@ import { HomeShowcaseItem } from '../database/entities/home-showcase-item.entity
 import { NewsletterSubscriber } from '../database/entities/newsletter-subscriber.entity.js';
 import { OrderItem } from '../database/entities/order-item.entity.js';
 import { OrderMessage } from '../database/entities/order-message.entity.js';
+import { OrderReturn } from '../database/entities/order-return.entity.js';
+import { OrderReturnItem } from '../database/entities/order-return-item.entity.js';
 import { OrderStatusEvent } from '../database/entities/order-status-event.entity.js';
 import { Order } from '../database/entities/order.entity.js';
 import { PaymentEvent } from '../database/entities/payment-event.entity.js';
@@ -53,6 +55,8 @@ export const entities = [
   Payment,
   PaymentEvent,
   OrderMessage,
+  OrderReturn,
+  OrderReturnItem,
 ];
 
 const migrations = [

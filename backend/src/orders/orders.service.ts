@@ -47,6 +47,8 @@ import type {
 } from './orders.types.js';
 import { enqueueOrderEmail } from './order-email.js';
 import { PaymentsService } from './payments.service.js';
+import { loadOrderReturns } from '../returns/return-queries.js';
+import { returnEligibility } from '../returns/return-rules.js';
 
 type OrderOwner = { id: string; email: string; name: string };
 
@@ -63,6 +65,7 @@ type OrderBaseRow = {
   currency: string;
   paidAt: Date | string | null;
   canceledAt: Date | string | null;
+  deliveredAt: Date | string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 };
@@ -614,7 +617,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         throw new ConflictException('A entrega só pode ser confirmada após o envio.');
       }
       await manager.query(
-        `UPDATE orders SET status = 'delivered', updated_at = now() WHERE id = $1`,
+        `UPDATE orders
+            SET status = 'delivered',
+                delivered_at = COALESCE(delivered_at, now()),
+                updated_at = now()
+          WHERE id = $1`,
         [orderId],
       );
       await manager.query(
@@ -675,9 +682,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   async addMessage(input: {
     orderId: string;
     sender: OrderMessageSender;
-    authorUserId: string;
+    authorUserId: string | null;
     userId: string | null;
     body: string;
+    attachments?: string[];
+    whatsappUrl?: string | null;
   }): Promise<OrderMessageView> {
     const body = input.body.trim();
 
@@ -713,11 +722,22 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    const attachments = (input.attachments ?? []).slice(0, 4);
+    const whatsappUrl = input.whatsappUrl ?? null;
     const inserted = (await this.dataSource.query(
-      `INSERT INTO order_messages (order_id, sender, author_user_id, body)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, sender, body, created_at AS "createdAt", read_at AS "readAt"`,
-      [input.orderId, input.sender, input.authorUserId, body],
+      `INSERT INTO order_messages
+         (order_id, sender, author_user_id, body, attachments, whatsapp_url)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+       RETURNING id, sender, body, attachments, whatsapp_url AS "whatsappUrl",
+                 created_at AS "createdAt", read_at AS "readAt"`,
+      [
+        input.orderId,
+        input.sender,
+        input.authorUserId,
+        body,
+        JSON.stringify(attachments),
+        whatsappUrl,
+      ],
     )) as OrderMessageView[];
     const message = inserted[0];
 
@@ -932,6 +952,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
               subtotal_cents AS "subtotalCents", total_cents AS "totalCents",
               coupon_code AS "couponCode", discount_cents AS "discountCents",
               currency, paid_at AS "paidAt", canceled_at AS "canceledAt",
+              delivered_at AS "deliveredAt",
               created_at AS "createdAt", updated_at AS "updatedAt"
          FROM orders WHERE id = $1`,
       [orderId],
@@ -966,11 +987,19 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     )) as PaymentView[];
     const messages = isPaidStatus(order.status)
       ? ((await manager.query(
-          `SELECT id, sender, body, created_at AS "createdAt", read_at AS "readAt"
+          `SELECT id, sender, body, attachments,
+                  whatsapp_url AS "whatsappUrl",
+                  created_at AS "createdAt", read_at AS "readAt"
              FROM order_messages WHERE order_id = $1 ORDER BY created_at, id`,
           [orderId],
         )) as OrderMessageView[])
       : [];
+    const returns = await loadOrderReturns(manager, orderId);
+    const eligibility = returnEligibility({
+      status: order.status,
+      deliveredAt: order.deliveredAt,
+      windowDays: envInt(process.env, 'RETURN_WINDOW_DAYS', 30),
+    });
 
     return {
       ...order,
@@ -978,8 +1007,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       events,
       payments,
       messages,
+      returns,
       canCancel: canUserCancel(order.status),
       canRetryPayment: canRetryPayment(order.status),
+      canRequestReturn: eligibility.eligible,
+      returnDeadlineAt: eligibility.deadlineAt,
     };
   }
 
@@ -1164,7 +1196,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     if (!next) return null;
 
     await manager.query(
-      `UPDATE orders SET status = $2, updated_at = now() WHERE id = $1`,
+      `UPDATE orders
+          SET status = $2,
+              delivered_at = CASE WHEN $2 = 'delivered' THEN COALESCE(delivered_at, now()) ELSE delivered_at END,
+              updated_at = now()
+        WHERE id = $1`,
       [orderId, next],
     );
     await manager.query(
