@@ -60,16 +60,19 @@ export default function ProductPurchase({
     colorName,
   } = shared;
 
-  const stock = selected?.stockQuantity ?? 0;
   const available = selected !== null;
   const anyStock = variants.some((variant) => variant.stockQuantity > 0);
+  const totalStock = variants.reduce(
+    (sum, variant) => sum + variant.stockQuantity,
+    0,
+  );
 
   const stockLabel = !anyStock
     ? "Esgotado"
     : !available
       ? "Esgotado neste tamanho"
-      : stock <= 3
-        ? `Últimas ${stock} unidades`
+      : totalStock <= 5
+        ? `Últimas ${totalStock} unidades`
         : "Em estoque";
 
   function requireLogin(): boolean {
