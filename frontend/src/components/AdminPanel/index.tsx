@@ -32,6 +32,7 @@ import AdminWhatsappCard from "./AdminWhatsappCard";
 import CouponsTab from "./CouponsTab";
 import NewsletterTab from "./NewsletterTab";
 import OrdersTab from "./OrdersTab";
+import RestockPanel from "./RestockPanel";
 import ReturnsTab from "./ReturnsTab";
 
 type AdminTab =
@@ -43,6 +44,7 @@ type AdminTab =
   | "newsletter"
   | "account";
 type ProductStatus = "draft" | "active" | "archived";
+type StockStatus = "in_stock" | "low_stock" | "out_of_stock";
 type ProductCategory =
   | "camisetas"
   | "calcas"
@@ -87,6 +89,7 @@ type ProductListItem = {
   category: ProductCategory;
   priceCents: number;
   status: ProductStatus;
+  stockStatus: StockStatus;
   stockTotal: number;
   variantCount: number;
   imageUrl: string | null;
@@ -612,6 +615,10 @@ function ProductsTab() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [lowStock, setLowStock] = useState(false);
+  const [outOfStock, setOutOfStock] = useState(false);
+  const [restockProduct, setRestockProduct] = useState<ProductListItem | null>(
+    null,
+  );
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<ProductDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -625,6 +632,7 @@ function ProductsTab() {
       if (query.trim()) params.set("q", query.trim());
       if (status) params.set("status", status);
       if (lowStock) params.set("lowStock", "true");
+      if (outOfStock) params.set("outOfStock", "true");
       params.set("page", String(page));
       params.set("limit", "10");
 
@@ -639,7 +647,7 @@ function ProductsTab() {
     } finally {
       setLoading(false);
     }
-  }, [query, status, lowStock, page]);
+  }, [query, status, lowStock, outOfStock, page]);
 
   useEffect(() => {
     if (view.mode !== "list") return;
@@ -683,6 +691,30 @@ function ProductsTab() {
       await load();
     } catch (caught) {
       notifyError(errorText(caught, "Não foi possível arquivar o produto."));
+    }
+  }
+
+  async function removeProduct(product: ProductListItem) {
+    const confirmed = await notifyConfirm(
+      `Apagar "${product.name}"? Esta ação é permanente e só funciona para produtos sem pedidos.`,
+      { confirmLabel: "Apagar", cancelLabel: "Cancelar" },
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await apiFetch(`/admin/products/${product.id}/permanent`, {
+        method: "DELETE",
+      });
+      notifySuccess("Produto apagado.");
+
+      if (data && data.items.length === 1 && page > 1) {
+        setPage((current) => Math.max(1, current - 1));
+      } else {
+        await load();
+      }
+    } catch (caught) {
+      notifyError(errorText(caught, "Não foi possível apagar o produto."));
     }
   }
 
@@ -746,7 +778,7 @@ function ProductsTab() {
       </div>
 
       <form
-        className="mt-5 grid gap-3 min-[520px]:grid-cols-[1fr_160px_auto_auto] min-[520px]:items-center"
+        className="mt-5 grid gap-3 min-[520px]:grid-cols-[1fr_160px_auto_auto_auto] min-[520px]:items-center"
         onSubmit={(event) => {
           event.preventDefault();
           setPage(1);
@@ -764,8 +796,26 @@ function ProductsTab() {
           <input className="size-4 accent-foreground" type="checkbox" checked={lowStock} onChange={(e) => { setLowStock(e.target.checked); setPage(1); }} />
           Estoque baixo
         </label>
+        <label className="flex items-center gap-2 text-xs">
+          <input className="size-4 accent-foreground" type="checkbox" checked={outOfStock} onChange={(e) => { setOutOfStock(e.target.checked); setPage(1); }} />
+          Sem estoque
+        </label>
         <button className={`${outlineButton} w-full min-[520px]:w-auto`} type="submit">Buscar</button>
       </form>
+
+      {restockProduct ? (
+        <div className="mt-5">
+          <RestockPanel
+            productId={restockProduct.id}
+            productName={restockProduct.name}
+            onClose={() => setRestockProduct(null)}
+            onRestocked={() => {
+              setRestockProduct(null);
+              void load();
+            }}
+          />
+        </div>
+      ) : null}
 
       <div className="mt-5 divide-y divide-border border-y border-border">
         {loading ? (
@@ -784,12 +834,19 @@ function ProductsTab() {
                   {formatPrice(product.priceCents)} · {product.variantCount} variante(s) · estoque {product.stockTotal}
                 </p>
               </div>
-              <span className="rounded-sm border border-border px-2 py-1 text-[0.58rem] uppercase tracking-[0.16em]">
-                {STATUS_OPTIONS.find((option) => option.value === product.status)?.label ?? product.status}
-              </span>
-              <div className="flex w-full gap-2 sm:w-auto">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-sm border border-border px-2 py-1 text-[0.58rem] uppercase tracking-[0.16em]">
+                  {STATUS_OPTIONS.find((option) => option.value === product.status)?.label ?? product.status}
+                </span>
+                {product.stockStatus === "out_of_stock" ? (
+                  <span className="rounded-sm border border-foreground bg-foreground px-2 py-1 text-[0.58rem] uppercase tracking-[0.16em] text-background">
+                    Sem estoque
+                  </span>
+                ) : null}
+              </div>
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                 <button
-                  className={`${outlineButton} flex-1 sm:flex-none`}
+                  className={outlineButton}
                   type="button"
                   onClick={() => {
                     setError(null);
@@ -800,11 +857,27 @@ function ProductsTab() {
                 >
                   Editar
                 </button>
+                {product.stockStatus === "out_of_stock" ? (
+                  <button
+                    className={outlineButton}
+                    type="button"
+                    onClick={() => setRestockProduct(product)}
+                  >
+                    Repor estoque
+                  </button>
+                ) : null}
                 {product.status !== "archived" ? (
-                  <button className={`${outlineButton} flex-1 sm:flex-none`} type="button" onClick={() => void archive(product)}>
+                  <button className={outlineButton} type="button" onClick={() => void archive(product)}>
                     Arquivar
                   </button>
                 ) : null}
+                <button
+                  className={`${outlineButton} border-red-600/50 text-red-600 hover:border-red-600`}
+                  type="button"
+                  onClick={() => void removeProduct(product)}
+                >
+                  Apagar
+                </button>
               </div>
             </div>
           ))

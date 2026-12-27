@@ -32,6 +32,7 @@ export default function ProductPurchase({
   const [buying, setBuying] = useState(false);
   const [alertEmailInput, setAlertEmailInput] = useState<string | null>(null);
   const alertEmail = alertEmailInput ?? user?.email ?? "";
+  const [alertOpen, setAlertOpen] = useState(false);
   const [alertBusy, setAlertBusy] = useState(false);
   const [alertMessage, setAlertMessage] = useState<{
     tone: "ok" | "error";
@@ -63,11 +64,13 @@ export default function ProductPurchase({
   const available = selected !== null;
   const anyStock = variants.some((variant) => variant.stockQuantity > 0);
 
-  const stockLabel = !available
-    ? "Esgotado neste tamanho"
-    : stock <= 3
-      ? `Últimas ${stock} unidades`
-      : "Em estoque";
+  const stockLabel = !anyStock
+    ? "Esgotado"
+    : !available
+      ? "Esgotado neste tamanho"
+      : stock <= 3
+        ? `Últimas ${stock} unidades`
+        : "Em estoque";
 
   function requireLogin(): boolean {
     if (status === "authenticated") return true;
@@ -119,6 +122,7 @@ export default function ProductPurchase({
         { method: "POST", body: { productId, email: alertEmail.trim() } },
       );
       setAlertMessage({ tone: "ok", text: result.message });
+      setAlertOpen(false);
     } catch (caught) {
       setAlertMessage({
         tone: "error",
@@ -248,38 +252,86 @@ export default function ProductPurchase({
         {stockLabel}
       </p>
 
-      {!anyStock ? (
-        <form
-          className="mt-4 flex flex-col gap-2 rounded-sm border border-border p-4"
-          onSubmit={(event) => void requestStockAlert(event)}
-        >
-          <p className="text-xs leading-5 text-foreground-muted">
-            Este produto está esgotado. Deixe seu e-mail para avisarmos quando
-            voltar ao estoque.
-          </p>
-          <label className="sr-only" htmlFor={`stock-alert-${productId}`}>
-            Seu e-mail
-          </label>
-          <input
-            id={`stock-alert-${productId}`}
-            type="email"
-            autoComplete="email"
-            placeholder="Digite seu e-mail"
-            required
-            value={alertEmail}
-            onChange={(event) => setAlertEmailInput(event.target.value)}
-            className="h-11 min-w-0 rounded-sm border border-foreground/30 bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/70 focus:border-foreground"
-          />
+      {anyStock ? (
+        <>
           <button
-            className="flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
-            type="submit"
-            disabled={alertBusy}
+            className="mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
+            type="button"
+            disabled={!available || busy}
+            onClick={add}
           >
-            {alertBusy ? "Enviando..." : "Avise-me quando voltar"}
+            {busy ? "Aguarde..." : buttonLabel}
           </button>
+
+          <button
+            className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
+            type="button"
+            disabled={!available || buying || busy}
+            onClick={() => void buyNow()}
+          >
+            {buying ? "Aguarde..." : "Comprar agora"}
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            className="mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+            type="button"
+            aria-expanded={alertOpen}
+            aria-controls={`stock-alert-form-${productId}`}
+            onClick={() => {
+              setAlertOpen((current) => !current);
+              setAlertMessage(null);
+            }}
+          >
+            Notificar reposição
+          </button>
+
+          {alertOpen ? (
+            <form
+              id={`stock-alert-form-${productId}`}
+              className="mt-3 flex flex-col gap-2 rounded-sm border border-border p-4"
+              onSubmit={(event) => void requestStockAlert(event)}
+            >
+              <label
+                className="text-[0.68rem] uppercase tracking-[0.12em] text-foreground-muted"
+                htmlFor={`stock-alert-${productId}`}
+              >
+                Seu e-mail para aviso de reposição
+              </label>
+              <input
+                id={`stock-alert-${productId}`}
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                maxLength={254}
+                placeholder="Deixe seu e-mail caso este item volte a existir."
+                aria-describedby={`stock-alert-hint-${productId}`}
+                required
+                value={alertEmail}
+                onChange={(event) => setAlertEmailInput(event.target.value)}
+                className="h-11 min-w-0 rounded-sm border border-foreground/30 bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/70 focus:border-foreground"
+              />
+              <p
+                id={`stock-alert-hint-${productId}`}
+                className="text-xs leading-relaxed text-foreground-muted"
+              >
+                Deixe seu e-mail caso este item volte a existir.
+              </p>
+              <button
+                className="flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                type="submit"
+                disabled={alertBusy}
+              >
+                {alertBusy ? "Enviando..." : "Confirmar"}
+              </button>
+            </form>
+          ) : null}
+
           {alertMessage ? (
             <p
-              className={`text-xs ${
+              className={`mt-3 text-xs ${
                 alertMessage.tone === "error"
                   ? "text-red-600"
                   : "text-foreground-muted"
@@ -289,26 +341,8 @@ export default function ProductPurchase({
               {alertMessage.text}
             </p>
           ) : null}
-        </form>
-      ) : null}
-
-      <button
-        className="mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-foreground px-5 text-[0.64rem] uppercase tracking-[0.2em] text-background transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
-        type="button"
-        disabled={!available || busy}
-        onClick={add}
-      >
-        {busy ? "Aguarde..." : buttonLabel}
-      </button>
-
-      <button
-        className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-foreground bg-background px-5 text-[0.64rem] uppercase tracking-[0.2em] text-foreground transition-opacity duration-200 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-30"
-        type="button"
-        disabled={!available || buying || busy}
-        onClick={() => void buyNow()}
-      >
-        {buying ? "Aguarde..." : "Comprar agora"}
-      </button>
+        </>
+      )}
     </div>
   );
 }

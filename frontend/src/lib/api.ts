@@ -132,6 +132,7 @@ async function request<T>(path: string): Promise<T | null> {
   try {
     const response = await fetch(`${API_URL}${path}`, {
       headers: { accept: "application/json" },
+      cache: "no-store",
     });
 
     if (!response.ok) return null;
