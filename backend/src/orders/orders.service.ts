@@ -11,9 +11,11 @@ import { randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { logEvent } from '../common/logging.js';
+import { returningRows } from '../common/query.js';
 import { EmailQueue } from '../email/email.queue.js';
 import { envInt } from '../common/rate-limit.service.js';
 import { CouponsService, type CouponPreview } from '../promotions/coupons.service.js';
+import { NewsletterService } from '../promotions/newsletter.service.js';
 import type {
   OrderMessageSender,
   OrderStatus,
@@ -125,6 +127,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     private readonly gateway: OrdersGateway,
     private readonly emailQueue: EmailQueue,
     private readonly coupons: CouponsService,
+    private readonly newsletter: NewsletterService,
   ) {}
 
   onModuleInit(): void {
@@ -324,11 +327,13 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         }[];
 
         for (const item of items) {
-          const reserved = (await manager.query(
-            `UPDATE product_variants SET stock_quantity = stock_quantity - $2
-              WHERE id = $1 AND stock_quantity >= $2 RETURNING id`,
-            [item.variantId, item.quantity],
-          )) as unknown[];
+          const reserved = returningRows(
+            await manager.query(
+              `UPDATE product_variants SET stock_quantity = stock_quantity - $2
+                WHERE id = $1 AND stock_quantity >= $2 RETURNING id`,
+              [item.variantId, item.quantity],
+            ),
+          ) as unknown[];
 
           if (reserved.length === 0) {
             throw new ConflictException(
@@ -882,11 +887,13 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     );
 
     for (const row of rows) {
-      const reserved = (await manager.query(
-        `UPDATE product_variants SET stock_quantity = stock_quantity - $2
-          WHERE id = $1 AND stock_quantity >= $2 RETURNING id`,
-        [row.variantId, row.quantity],
-      )) as unknown[];
+      const reserved = returningRows(
+        await manager.query(
+          `UPDATE product_variants SET stock_quantity = stock_quantity - $2
+            WHERE id = $1 AND stock_quantity >= $2 RETURNING id`,
+          [row.variantId, row.quantity],
+        ),
+      ) as unknown[];
 
       if (reserved.length === 0) {
         throw new ConflictException(
@@ -1103,7 +1110,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         refunded = true;
       }
 
-      await this.dataSource.transaction(async (manager) => {
+      const restockedProductIds = await this.dataSource.transaction(
+        async (manager) => {
         const locked = (await manager.query(
           `SELECT status FROM orders
             WHERE id = $1 AND ($2::uuid IS NULL OR user_id = $2) FOR UPDATE`,
@@ -1126,6 +1134,14 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
             'O pagamento deste pedido foi aprovado agora. Tente cancelar novamente.',
           );
         }
+
+        const affectedRows = (await manager.query(
+          `SELECT DISTINCT v.product_id AS "productId"
+             FROM stock_reservations r
+             JOIN product_variants v ON v.id = r.variant_id
+            WHERE r.order_id = $1 AND r.released_at IS NULL`,
+          [orderId],
+        )) as { productId: string }[];
 
         if (nowPaid) {
           await this.restoreConsumedStock(manager, orderId);
@@ -1154,9 +1170,13 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           [orderId],
         );
         await this.coupons.releaseForOrder(manager, orderId);
-      });
+
+        return affectedRows.map((row) => row.productId);
+      },
+      );
 
       this.gateway.emitOrderUpdated(orderId, order.userId);
+      await this.notifyRestockedProducts(restockedProductIds);
       logEvent('info', 'order_canceled', {
         orderId,
         by: userId ? 'user' : 'admin',
@@ -1225,7 +1245,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
    * Idempotent: called by the sweep and before showing the order.
    */
   private async expireOrder(orderId: string): Promise<void> {
-    const expiredUserId = await this.dataSource.transaction(async (manager) => {
+    const expired = await this.dataSource.transaction(async (manager) => {
       const rows = (await manager.query(
         `SELECT status, user_id AS "userId" FROM orders WHERE id = $1 FOR UPDATE`,
         [orderId],
@@ -1250,6 +1270,14 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
       if (any.length === 0) return null;
 
+      const affectedRows = (await manager.query(
+        `SELECT DISTINCT v.product_id AS "productId"
+           FROM stock_reservations r
+           JOIN product_variants v ON v.id = r.variant_id
+          WHERE r.order_id = $1 AND r.released_at IS NULL`,
+        [orderId],
+      )) as { productId: string }[];
+
       await manager.query(
         `UPDATE orders SET status = 'expired', updated_at = now() WHERE id = $1`,
         [orderId],
@@ -1266,10 +1294,30 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       );
       await this.coupons.releaseForOrder(manager, orderId);
 
-      return rows[0].userId;
+      return {
+        userId: rows[0].userId,
+        productIds: affectedRows.map((row) => row.productId),
+      };
     });
 
-    if (expiredUserId) this.gateway.emitOrderUpdated(orderId, expiredUserId);
+    if (expired) {
+      this.gateway.emitOrderUpdated(orderId, expired.userId);
+      await this.notifyRestockedProducts(expired.productIds);
+    }
+  }
+
+  /** Back-in-stock alerts are best effort and never fail the order change. */
+  private async notifyRestockedProducts(productIds: string[]): Promise<void> {
+    for (const productId of new Set(productIds)) {
+      try {
+        await this.newsletter.notifyBackInStock(productId);
+      } catch (error) {
+        logEvent('warn', 'back_in_stock_notify_failed', {
+          productId,
+          error: error instanceof Error ? error.name : 'error',
+        });
+      }
+    }
   }
 
   private async expirePendingOrders(): Promise<void> {

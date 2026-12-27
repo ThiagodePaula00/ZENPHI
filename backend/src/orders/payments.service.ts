@@ -14,6 +14,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 
 import { logEvent } from '../common/logging.js';
 import { EmailQueue } from '../email/email.queue.js';
+import { NewsletterService } from '../promotions/newsletter.service.js';
 import type {
   OrderStatus,
   PaymentMethod,
@@ -58,6 +59,7 @@ type ApplyOutcome =
       amountCents: number;
       userId: string;
       newlyPaid: boolean;
+      releasedProductIds: string[];
     };
 
 @Injectable()
@@ -69,6 +71,7 @@ export class PaymentsService {
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
     private readonly events: OrdersGateway,
     private readonly emailQueue: EmailQueue,
+    private readonly newsletter: NewsletterService,
   ) {}
 
   get providerName(): PaymentProvider {
@@ -236,6 +239,7 @@ export class PaymentsService {
 
         let refundNeeded = false;
         let newlyPaid = false;
+        let releasedProductIds: string[] = [];
 
         if (input.status === 'succeeded' && nextStatus === 'succeeded') {
           if (order.status === 'pending_payment' || order.status === 'payment_failed') {
@@ -265,6 +269,7 @@ export class PaymentsService {
           nextStatus === 'failed' &&
           order.status === 'pending_payment'
         ) {
+          releasedProductIds = await this.productIdsForOrder(manager, order.id);
           await manager.query(
             `UPDATE orders SET status = 'payment_failed', updated_at = now() WHERE id = $1`,
             [order.id],
@@ -291,6 +296,7 @@ export class PaymentsService {
           amountCents: payment.amountCents,
           userId: order.userId,
           newlyPaid,
+          releasedProductIds,
         };
       },
     );
@@ -301,6 +307,10 @@ export class PaymentsService {
 
     if (outcome.kind === 'applied') {
       this.events.emitOrderUpdated(input.orderId, outcome.userId);
+
+      if (outcome.releasedProductIds.length > 0) {
+        await this.notifyRestockedProducts(outcome.releasedProductIds);
+      }
 
       if (outcome.newlyPaid) {
         await enqueueOrderEmail(this.emailQueue, 'order-paid', input.orderId);
@@ -545,15 +555,14 @@ export class PaymentsService {
     orderId: string,
     paymentId: string,
   ): Promise<void> {
-    const failureUserId = await this.dataSource.transaction(
-      async (manager) => {
-        const orders = (await manager.query(
-          `SELECT status, user_id AS "userId" FROM orders WHERE id = $1 FOR UPDATE`,
-          [orderId],
-        )) as { status: OrderStatus; userId: string }[];
-        const order = orders[0];
+    const failure = await this.dataSource.transaction(async (manager) => {
+      const orders = (await manager.query(
+        `SELECT status, user_id AS "userId" FROM orders WHERE id = $1 FOR UPDATE`,
+        [orderId],
+      )) as { status: OrderStatus; userId: string }[];
+      const order = orders[0];
 
-        if (!order) return null;
+      if (!order) return null;
 
       await manager.query(
         `UPDATE payments
@@ -563,24 +572,56 @@ export class PaymentsService {
         [paymentId],
       );
 
-        if (order.status === 'pending_payment') {
-          await manager.query(
-            `UPDATE orders SET status = 'payment_failed', updated_at = now() WHERE id = $1`,
-            [orderId],
-          );
-          await this.releaseReservations(manager, orderId);
-          await manager.query(
-            `INSERT INTO order_status_events (order_id, status) VALUES ($1, 'payment_failed')`,
-            [orderId],
-          );
-          return order.userId;
-        }
+      if (order.status === 'pending_payment') {
+        const productIds = await this.productIdsForOrder(manager, orderId);
+        await manager.query(
+          `UPDATE orders SET status = 'payment_failed', updated_at = now() WHERE id = $1`,
+          [orderId],
+        );
+        await this.releaseReservations(manager, orderId);
+        await manager.query(
+          `INSERT INTO order_status_events (order_id, status) VALUES ($1, 'payment_failed')`,
+          [orderId],
+        );
+        return { userId: order.userId, productIds };
+      }
 
-        return null;
-      },
-    );
+      return null;
+    });
 
-    if (failureUserId) this.events.emitOrderUpdated(orderId, failureUserId);
+    if (failure) {
+      this.events.emitOrderUpdated(orderId, failure.userId);
+      await this.notifyRestockedProducts(failure.productIds);
+    }
+  }
+
+  private async productIdsForOrder(
+    manager: EntityManager,
+    orderId: string,
+  ): Promise<string[]> {
+    const rows = (await manager.query(
+      `SELECT DISTINCT v.product_id AS "productId"
+         FROM stock_reservations r
+         JOIN product_variants v ON v.id = r.variant_id
+        WHERE r.order_id = $1 AND r.released_at IS NULL`,
+      [orderId],
+    )) as { productId: string }[];
+
+    return rows.map((row) => row.productId);
+  }
+
+  /** Back-in-stock alerts are best effort and never fail the payment update. */
+  private async notifyRestockedProducts(productIds: string[]): Promise<void> {
+    for (const productId of new Set(productIds)) {
+      try {
+        await this.newsletter.notifyBackInStock(productId);
+      } catch (error) {
+        logEvent('warn', 'back_in_stock_notify_failed', {
+          productId,
+          error: error instanceof Error ? error.name : 'error',
+        });
+      }
+    }
   }
 
   /** Returns reserved (not consumed) stock to the variants. */

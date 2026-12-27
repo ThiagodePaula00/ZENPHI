@@ -495,8 +495,7 @@ async function upsertVariant(
        "product_id" = EXCLUDED."product_id",
        "size" = EXCLUDED."size",
        "color_name" = EXCLUDED."color_name",
-       "color_hex" = EXCLUDED."color_hex",
-       "stock_quantity" = EXCLUDED."stock_quantity"
+       "color_hex" = EXCLUDED."color_hex"
      RETURNING "id"`,
     [
       productId,

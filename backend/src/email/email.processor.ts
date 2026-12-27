@@ -106,9 +106,26 @@ export class EmailProcessor extends WorkerHost {
   }
 
   @OnWorkerEvent('failed')
-  onFailed(job: Job | undefined, error: Error): void {
+  async onFailed(job: Job | undefined, error: Error): Promise<void> {
     this.logger.error(
       `Email job failed: name=${job?.name ?? 'unknown'} id=${job?.id ?? 'unknown'} attempts=${job?.attemptsMade ?? 0} error=${error.name}`,
     );
+
+    const attempts = job?.opts.attempts ?? 1;
+    const isFinalAttempt =
+      error instanceof UnrecoverableError ||
+      (job !== undefined && job.attemptsMade >= attempts);
+
+    if (job?.name !== 'newsletter-back-in-stock' || !isFinalAttempt) return;
+
+    const data = job.data as unknown;
+    const alertId =
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? (data as Record<string, unknown>).alertId
+        : undefined;
+
+    if (typeof alertId === 'string') {
+      await this.emailJobs.releaseStockAlert(alertId);
+    }
   }
 }

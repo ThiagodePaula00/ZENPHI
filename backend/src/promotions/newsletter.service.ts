@@ -1,7 +1,9 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { randomBytes } from 'node:crypto';
 import { DataSource } from 'typeorm';
 
+import { returningRows } from '../common/query.js';
 import { buildJobId } from '../email/email.jobs.js';
 import { EmailQueue } from '../email/email.queue.js';
 import { CouponsService } from './coupons.service.js';
@@ -89,7 +91,7 @@ export class NewsletterService {
     );
 
     return {
-      message: 'Pronto! Vamos avisar você quando este produto voltar ao estoque.',
+      message: 'Anotado. Avisaremos se ele retornar.',
     };
   }
 
@@ -198,23 +200,25 @@ export class NewsletterService {
 
     if (products.length === 0) return 0;
 
-    const stock = (await this.dataSource.query(
-      `SELECT EXISTS(
-         SELECT 1 FROM product_variants
-          WHERE product_id = $1 AND stock_quantity > 0
-       ) AS "hasStock"`,
-      [productId],
-    )) as { hasStock: boolean }[];
+    // Atomically claim pending alerts so two concurrent restocks never send
+    // the same e-mail twice. The worker releases the claim if delivery fails.
+    const alerts = returningRows(
+      await this.dataSource.query(
+        `UPDATE stock_alerts
+            SET notified_at = now()
+          WHERE product_id = $1 AND notified_at IS NULL
+            AND EXISTS (
+              SELECT 1 FROM product_variants v
+               WHERE v.product_id = $1 AND v.stock_quantity > 0
+            )
+          RETURNING id`,
+        [productId],
+      ),
+    ) as { id: string }[];
 
-    if (!stock[0]?.hasStock) return 0;
+    if (alerts.length === 0) return 0;
 
-    const alerts = (await this.dataSource.query(
-      `SELECT id FROM stock_alerts
-        WHERE product_id = $1 AND notified_at IS NULL
-        ORDER BY created_at ASC`,
-      [productId],
-    )) as { id: string }[];
-    const batch = String(Date.now());
+    const batch = randomBytes(6).toString('hex');
     let queued = 0;
 
     for (const alert of alerts) {
@@ -224,15 +228,17 @@ export class NewsletterService {
           data: { alertId: alert.id },
           jobId: buildJobId('newsletter-back-in-stock', alert.id, batch),
         });
-        await this.dataSource.query(
-          `UPDATE stock_alerts SET notified_at = now() WHERE id = $1`,
-          [alert.id],
-        );
         queued += 1;
       } catch (error) {
         this.logger.warn(
           `Could not queue newsletter-back-in-stock: ${error instanceof Error ? error.name : 'error'}`,
         );
+        await this.dataSource
+          .query(
+            `UPDATE stock_alerts SET notified_at = NULL WHERE id = $1`,
+            [alert.id],
+          )
+          .catch(() => undefined);
       }
     }
 

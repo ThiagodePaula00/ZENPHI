@@ -7,6 +7,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 
+import { returningRows } from '../common/query.js';
 import type { CouponDiscountType } from '../database/entities/coupon.entity.js';
 import type { CreateCouponDto, UpdateCouponDto } from './dto/coupon.dto.js';
 
@@ -190,11 +191,13 @@ export class CouponsService {
   }
 
   async deactivate(id: string): Promise<CouponView> {
-    const updated = (await this.dataSource.query(
-      `UPDATE coupons SET is_active = false, updated_at = now()
-        WHERE id = $1 RETURNING id`,
-      [id],
-    )) as { id: string }[];
+    const updated = returningRows(
+      await this.dataSource.query(
+        `UPDATE coupons SET is_active = false, updated_at = now()
+          WHERE id = $1 RETURNING id`,
+        [id],
+      ),
+    ) as { id: string }[];
 
     if (updated.length === 0) {
       throw new NotFoundException('Cupom não encontrado.');

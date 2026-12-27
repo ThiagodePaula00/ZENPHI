@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
 import { frontendUrl } from '../config/email.js';
-import type { EmailJobName } from '../email/email.jobs.js';
+import { isUuid, type EmailJobName } from '../email/email.jobs.js';
 import {
   accountDeleteConfirmTemplate,
   accountDeletedTemplate,
@@ -104,6 +104,7 @@ type StockAlertForEmail = {
   productName: string;
   productSlug: string;
   priceCents: number;
+  productActive: boolean;
 };
 
 const DATE_FORMAT = new Intl.DateTimeFormat('pt-BR', {
@@ -535,13 +536,21 @@ export class EmailJobsService {
         const alert = await this.findStockAlert(payload.alertId);
         if (!alert) return;
 
-        const inStock = (await this.dataSource.query(
-          `SELECT 1 FROM product_variants
-            WHERE product_id = $1 AND stock_quantity > 0 LIMIT 1`,
-          [alert.productId],
-        )) as unknown[];
+        const inStock = alert.productActive
+          ? ((await this.dataSource.query(
+              `SELECT 1 FROM product_variants
+                WHERE product_id = $1 AND stock_quantity > 0 LIMIT 1`,
+              [alert.productId],
+            )) as unknown[])
+          : [];
 
-        if (inStock.length === 0) return;
+        if (inStock.length === 0) {
+          await this.dataSource.query(
+            `UPDATE stock_alerts SET notified_at = NULL WHERE id = $1`,
+            [alert.id],
+          );
+          return;
+        }
 
         await this.deliverPlain(
           alert.email,
@@ -560,6 +569,18 @@ export class EmailJobsService {
         throw new Error('Unsupported email job.');
       }
     }
+  }
+
+  /**
+   * Releases a stock alert after the final delivery failure, so a future
+   * restock can notify the user again. Transient retries keep the alert claimed.
+   */
+  async releaseStockAlert(alertId: string): Promise<void> {
+    if (!isUuid(alertId)) return;
+
+    await this.dataSource
+      .query(`UPDATE stock_alerts SET notified_at = NULL WHERE id = $1`, [alertId])
+      .catch(() => undefined);
   }
 
   private link(path: string, token: string): string {
@@ -717,10 +738,11 @@ export class EmailJobsService {
     const rows = (await this.dataSource.query(
       `SELECT a.id, a.email, a.product_id AS "productId",
               p.name AS "productName", p.slug AS "productSlug",
-              p.price_cents AS "priceCents"
+              p.price_cents AS "priceCents",
+              (p.status = 'active' AND p.is_active = true) AS "productActive"
          FROM stock_alerts a
          JOIN products p ON p.id = a.product_id
-        WHERE a.id = $1 AND p.status = 'active' AND p.is_active = true`,
+        WHERE a.id = $1`,
       [alertId],
     )) as StockAlertForEmail[];
 

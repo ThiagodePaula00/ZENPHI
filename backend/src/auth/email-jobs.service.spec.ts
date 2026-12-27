@@ -5,6 +5,8 @@ import { EmailJobsService } from './email-jobs.service.js';
 const USER_ID = '8cb5572c-deb9-4e66-b596-ff705f5acc0b';
 const TOKEN_ID = '1cb5572c-deb9-4e66-b596-ff705f5acc0c';
 const DELETION_ID = '2cb5572c-deb9-4e66-b596-ff705f5acc0d';
+const ALERT_ID = '3cb5572c-deb9-4e66-b596-ff705f5acc0e';
+const PRODUCT_ID = '4cb5572c-deb9-4e66-b596-ff705f5acc0f';
 const previousFrontendUrl = process.env.FRONTEND_URL;
 
 afterEach(() => {
@@ -157,6 +159,60 @@ describe('EmailJobsService', () => {
     expect(prepare.expiresAt.getTime()).toBeGreaterThan(Date.now());
     expect(sent.to).toBe('novo@example.com');
     expect(sent.html).toContain('/confirmar-email#token=change-token');
+  });
+
+  it('mantém o alerta marcado quando o envio de volta ao estoque falha de forma transitória', async () => {
+    process.env.FRONTEND_URL = 'http://localhost:3003';
+    const alert = {
+      id: ALERT_ID,
+      email: 'ana@example.com',
+      productId: PRODUCT_ID,
+      productName: 'Camiseta Teste',
+      productSlug: 'camiseta-teste',
+      priceCents: 1990,
+      productActive: true,
+    };
+    const dataSource = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM stock_alerts a')) return [alert];
+        if (sql.includes('FROM product_variants')) return [{ inStock: 1 }];
+        return [];
+      }),
+    };
+    const email = { send: vi.fn().mockRejectedValue(new Error('network')) };
+    const events = { record: vi.fn().mockResolvedValue(undefined) };
+    const service = new EmailJobsService(
+      dataSource as never,
+      { prepareDelivery: vi.fn(), discard: vi.fn() } as never,
+      email as never,
+      events as never,
+    );
+
+    await expect(
+      service.process(
+        'newsletter-back-in-stock',
+        { alertId: ALERT_ID },
+        `newsletter-back-in-stock-${ALERT_ID}-abc123def456`,
+      ),
+    ).rejects.toThrow('network');
+
+    expect(
+      dataSource.query.mock.calls.some(([sql]) =>
+        String(sql).includes('SET notified_at = NULL'),
+      ),
+    ).toBe(false);
+    expect(events.record).toHaveBeenCalledWith('job_failed', null);
+  });
+
+  it('releaseStockAlert libera o alerta apenas para falha definitiva', async () => {
+    const { service, dataSource } = makeService({});
+
+    await service.releaseStockAlert(ALERT_ID);
+
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('SET notified_at = NULL'),
+      [ALERT_ID],
+    );
   });
 
   it('exclusão agendada envia link de cancelamento válido até scheduled_for', async () => {

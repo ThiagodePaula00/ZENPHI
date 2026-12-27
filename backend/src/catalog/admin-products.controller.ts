@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -27,6 +28,7 @@ import { AdminProductsService } from './admin-products.service.js';
 import {
   AdminListProductsDto,
   CreateProductDto,
+  RestockProductDto,
   UpdateProductDto,
 } from './dto/admin-products.dto.js';
 
@@ -86,5 +88,33 @@ export class AdminProductsController {
       productId: id,
     });
     return this.products.archive(id);
+  }
+
+  @Post(':id/restock')
+  @HttpCode(200)
+  restock(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: RestockProductDto,
+  ) {
+    logEvent('info', 'admin_action', {
+      action: 'product.restock',
+      userId: user.id,
+      productId: id,
+    });
+    return this.products.restock(id, body);
+  }
+
+  @Delete(':id/permanent')
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    logEvent('info', 'admin_action', {
+      action: 'product.delete',
+      userId: user.id,
+      productId: id,
+    });
+    return this.products.remove(id);
   }
 }

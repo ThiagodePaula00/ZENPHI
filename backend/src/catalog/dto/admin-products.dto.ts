@@ -64,6 +64,11 @@ export class AdminListProductsDto {
   lowStock?: boolean;
 
   @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  outOfStock?: boolean;
+
+  @IsOptional()
   @IsIn([...ADMIN_PRODUCT_ORDERS])
   ordenar: AdminProductOrder = 'recentes';
 
@@ -260,6 +265,25 @@ export class UpdateProductDto {
 export class AdminProductIdParamDto {
   @IsUUID('4')
   id!: string;
+}
+
+export class RestockItemDto {
+  @IsUUID('4', { message: 'Variante inválida.' })
+  id!: string;
+
+  @IsInt({ message: 'Quantidade inválida.' })
+  @Min(1, { message: 'Quantidade inválida.' })
+  @Max(1_000_000, { message: 'Quantidade inválida.' })
+  quantity!: number;
+}
+
+export class RestockProductDto {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Informe pelo menos uma variante.' })
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => RestockItemDto)
+  items!: RestockItemDto[];
 }
 
 export { toInt };

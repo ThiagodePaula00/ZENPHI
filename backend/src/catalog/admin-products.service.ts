@@ -7,6 +7,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, QueryFailedError, Repository } from 'typeorm';
 
+import { logEvent } from '../common/logging.js';
+import { returningRows } from '../common/query.js';
 import { ProductImage } from '../database/entities/product-image.entity.js';
 import { ProductVariant } from '../database/entities/product-variant.entity.js';
 import { Product } from '../database/entities/product.entity.js';
@@ -17,10 +19,13 @@ import type {
   AdminListProductsDto,
   AdminVariantDto,
   CreateProductDto,
+  RestockProductDto,
   UpdateProductDto,
 } from './dto/admin-products.dto.js';
 
 const LOW_STOCK_LIMIT = 5;
+
+export type AdminStockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 
 export type AdminProductListItem = {
   id: string;
@@ -31,6 +36,7 @@ export type AdminProductListItem = {
   compareAtPriceCents: number | null;
   isFeatured: boolean;
   status: ProductStatus;
+  stockStatus: AdminStockStatus;
   stockTotal: number;
   variantCount: number;
   imageUrl: string | null;
@@ -47,6 +53,7 @@ export type AdminProductDetail = {
   compareAtPriceCents: number | null;
   isFeatured: boolean;
   status: ProductStatus;
+  stockStatus: AdminStockStatus;
   variants: {
     id: string;
     size: ProductVariant['size'];
@@ -104,6 +111,23 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function stockStatusFor(variants: ProductVariant[]): AdminStockStatus {
+  const total = variants.reduce(
+    (sum, variant) => sum + variant.stockQuantity,
+    0,
+  );
+
+  if (total <= 0) return 'out_of_stock';
+  if (
+    total <= LOW_STOCK_LIMIT ||
+    variants.some((variant) => variant.stockQuantity <= 3)
+  ) {
+    return 'low_stock';
+  }
+
+  return 'in_stock';
+}
+
 @Injectable()
 export class AdminProductsService {
   constructor(
@@ -149,6 +173,15 @@ export class AdminProductsService {
       );
     }
 
+    if (dto.outOfStock) {
+      query.andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM product_variants v
+           WHERE v.product_id = p.id AND v.stock_quantity > 0
+        )`,
+      );
+    }
+
     if (dto.ordenar === 'nome') {
       query.orderBy('p.name', 'ASC');
     } else {
@@ -189,6 +222,7 @@ export class AdminProductsService {
         compareAtPriceCents: row.compareAtPriceCents,
         isFeatured: row.isFeatured,
         status: row.status,
+        stockStatus: stockStatusFor(productVariants),
         stockTotal: productVariants.reduce(
           (sum, variant) => sum + variant.stockQuantity,
           0,
@@ -290,13 +324,26 @@ export class AdminProductsService {
 
   async update(id: string, dto: UpdateProductDto): Promise<AdminProductDetail> {
     try {
-      const hadStock = await this.hasAnyStock(id);
+      const wasAvailable = await this.dataSource.transaction(async (manager) => {
+        const locked = (await manager.query(
+          `SELECT id FROM products WHERE id = $1 FOR UPDATE`,
+          [id],
+        )) as { id: string }[];
 
-      await this.dataSource.transaction(async (manager) => {
+        if (!locked[0]) throw new NotFoundException('Produto não encontrado.');
+
         const productRepo = manager.getRepository(Product);
         const product = await productRepo.findOne({ where: { id } });
 
         if (!product) throw new NotFoundException('Produto não encontrado.');
+
+        const currentVariants = await manager
+          .getRepository(ProductVariant)
+          .find({ where: { productId: id } });
+        const wasAvailable =
+          product.status === 'active' &&
+          product.isActive &&
+          currentVariants.some((variant) => variant.stockQuantity > 0);
 
         const nextName = dto.name?.trim() ?? product.name;
         const nextSlug =
@@ -347,13 +394,17 @@ export class AdminProductsService {
           await manager.getRepository(ProductImage).delete({ productId: id });
           await this.saveImages(manager, id, dto.images, savedVariants);
         }
+
+        return wasAvailable;
       });
 
       const detail = await this.detail(id);
-      const hasStock = await this.hasAnyStock(id);
+      const isAvailable =
+        detail.status === 'active' &&
+        detail.variants.some((variant) => variant.stockQuantity > 0);
 
-      if (!hadStock && hasStock && detail.status === 'active') {
-        await this.newsletter.notifyBackInStock(id);
+      if (!wasAvailable && isAvailable) {
+        await this.notifyRestock(id);
       }
 
       return detail;
@@ -379,16 +430,129 @@ export class AdminProductsService {
     return this.detail(id);
   }
 
-  private async hasAnyStock(productId: string): Promise<boolean> {
-    const rows = (await this.dataSource.query(
-      `SELECT EXISTS(
-         SELECT 1 FROM product_variants
-          WHERE product_id = $1 AND stock_quantity > 0
-       ) AS "hasStock"`,
-      [productId],
-    )) as { hasStock: boolean }[];
+  async restock(
+    id: string,
+    dto: RestockProductDto,
+  ): Promise<{ product: AdminProductDetail; notifiedAlerts: number }> {
+    const seen = new Set<string>();
 
-    return Boolean(rows[0]?.hasStock);
+    for (const item of dto.items) {
+      if (seen.has(item.id)) {
+        throw new BadRequestException('Variante repetida na reposição.');
+      }
+      seen.add(item.id);
+    }
+
+    const wasAvailable = await this.dataSource.transaction(async (manager) => {
+      const productRows = (await manager.query(
+        `SELECT id, status, is_active AS "isActive"
+           FROM products
+          WHERE id = $1
+          FOR UPDATE`,
+        [id],
+      )) as { id: string; status: ProductStatus; isActive: boolean }[];
+      const product = productRows[0];
+
+      if (!product) throw new NotFoundException('Produto não encontrado.');
+
+      const beforeRows = (await manager.query(
+        `SELECT EXISTS(
+           SELECT 1 FROM product_variants
+            WHERE product_id = $1 AND stock_quantity > 0
+         ) AS "hasStock"`,
+        [id],
+      )) as { hasStock: boolean }[];
+      const hadStock = Boolean(beforeRows[0]?.hasStock);
+
+      for (const item of dto.items) {
+        const updated = returningRows(
+          await manager.query(
+            `UPDATE product_variants
+                SET stock_quantity = stock_quantity + $3
+              WHERE id = $1 AND product_id = $2
+                AND stock_quantity <= 1000000 - $3
+              RETURNING id`,
+            [item.id, id, item.quantity],
+          ),
+        ) as { id: string }[];
+
+        if (updated.length === 0) {
+          const exists = (await manager.query(
+            `SELECT 1 FROM product_variants
+              WHERE id = $1 AND product_id = $2
+              LIMIT 1`,
+            [item.id, id],
+          )) as unknown[];
+
+          if (exists.length === 0) {
+            throw new BadRequestException('Variante inválida para este produto.');
+          }
+
+          throw new BadRequestException(
+            'Limite máximo de estoque atingido para uma variante.',
+          );
+        }
+      }
+
+      return product.status === 'active' && product.isActive && hadStock;
+    });
+
+    const product = await this.detail(id);
+    const isAvailable =
+      product.status === 'active' &&
+      product.variants.some((variant) => variant.stockQuantity > 0);
+    const notifiedAlerts =
+      !wasAvailable && isAvailable ? await this.notifyRestock(id) : 0;
+
+    return { product, notifiedAlerts };
+  }
+
+  /**
+   * Permanently removes a product only when it has no order history. Products
+   * sold before must be archived instead, so orders and reviews stay intact.
+   */
+  async remove(id: string): Promise<{ deleted: true }> {
+    await this.dataSource.transaction(async (manager) => {
+      const rows = (await manager.query(
+        `SELECT id FROM products WHERE id = $1 FOR UPDATE`,
+        [id],
+      )) as { id: string }[];
+
+      if (!rows[0]) throw new NotFoundException('Produto não encontrado.');
+
+      // Serialize with checkout stock updates before checking order history.
+      await manager.query(
+        `SELECT id FROM product_variants WHERE product_id = $1 FOR UPDATE`,
+        [id],
+      );
+
+      const orderRows = (await manager.query(
+        `SELECT 1 FROM order_items WHERE product_id = $1 LIMIT 1`,
+        [id],
+      )) as unknown[];
+
+      if (orderRows.length > 0) {
+        throw new ConflictException(
+          'Este produto já está em pedidos e não pode ser apagado. Arquive-o para tirá-lo da loja sem perder o histórico.',
+        );
+      }
+
+      await manager.query(`DELETE FROM products WHERE id = $1`, [id]);
+    });
+
+    return { deleted: true };
+  }
+
+  private async notifyRestock(productId: string): Promise<number> {
+    try {
+      return await this.newsletter.notifyBackInStock(productId);
+    } catch (error) {
+      logEvent('warn', 'back_in_stock_notify_failed', {
+        productId,
+        error: error instanceof Error ? error.name : 'error',
+      });
+      return 0;
+    }
   }
 
   private async resolveSlug(
@@ -516,6 +680,7 @@ export class AdminProductsService {
       compareAtPriceCents: product.compareAtPriceCents,
       isFeatured: product.isFeatured,
       status: product.status,
+      stockStatus: stockStatusFor(variants),
       variants: variants.map((variant) => ({
         id: variant.id,
         size: variant.size,

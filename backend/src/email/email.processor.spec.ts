@@ -17,7 +17,10 @@ function job(name: string, data: unknown, id = 'email-test-1'): Job {
 function makeProcessor(
   send: ReturnType<typeof vi.fn>,
   testRecipient: string | null,
-  emailJobs = { process: vi.fn().mockResolvedValue(undefined) },
+  emailJobs = {
+    process: vi.fn().mockResolvedValue(undefined),
+    releaseStockAlert: vi.fn().mockResolvedValue(undefined),
+  },
   accountDeletion = { executeScheduled: vi.fn().mockResolvedValue(undefined) },
 ) {
   const config: EmailConfigValue = {
@@ -118,6 +121,36 @@ describe('EmailProcessor', () => {
     ).rejects.toSatisfy(
       (error: unknown) => error instanceof Error && !(error instanceof UnrecoverableError),
     );
+  });
+
+  it('libera o alerta de estoque apenas na falha definitiva do job', async () => {
+    const { processor, emailJobs } = makeProcessor(vi.fn(), 'owner@example.com');
+    const failingJob = {
+      name: 'newsletter-back-in-stock',
+      data: { alertId: UUID },
+      id: `newsletter-back-in-stock-${UUID}-abc123def456`,
+      attemptsMade: 1,
+      opts: { attempts: 5 },
+    } as unknown as Job;
+
+    await processor.onFailed(failingJob, new Error('network'));
+    expect(emailJobs.releaseStockAlert).not.toHaveBeenCalled();
+
+    await processor.onFailed(
+      {
+        name: 'newsletter-back-in-stock',
+        data: { alertId: UUID },
+        id: `newsletter-back-in-stock-${UUID}-abc123def456`,
+        attemptsMade: 5,
+        opts: { attempts: 5 },
+      } as unknown as Job,
+      new Error('network'),
+    );
+    expect(emailJobs.releaseStockAlert).toHaveBeenCalledWith(UUID);
+
+    emailJobs.releaseStockAlert.mockClear();
+    await processor.onFailed(failingJob, new UnrecoverableError('bad'));
+    expect(emailJobs.releaseStockAlert).toHaveBeenCalledWith(UUID);
   });
 
   it('despacha o job account-delete para o serviço de exclusão e valida o payload', async () => {
