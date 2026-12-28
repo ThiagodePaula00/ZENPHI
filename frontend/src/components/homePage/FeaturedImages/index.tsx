@@ -200,7 +200,7 @@ export default function FeaturedImages({
       </button>
 
       <div
-        className="relative z-10 flex w-full flex-row items-center justify-between gap-3 px-[clamp(24px,6vw,72px)] pb-24 min-[861px]:absolute min-[861px]:inset-x-0 min-[861px]:bottom-[clamp(30px,4vw,44px)] min-[861px]:gap-5.5 min-[861px]:pb-0"
+        className="relative z-10 flex w-full flex-row items-center justify-between gap-3 px-[clamp(24px,6vw,72px)] pb-24 min-[861px]:absolute min-[861px]:inset-x-0 min-[861px]:bottom-[clamp(30px,4vw,44px)] min-[861px]:gap-5.5 min-[861px]:pr-[100px] min-[861px]:pb-0"
         aria-live="polite"
       >
         <h1 className="min-w-0 flex-1 text-[clamp(1.25rem,2.6vw,2.2rem)] font-normal leading-[1.2] tracking-[-0.015em] min-[861px]:text-[clamp(1.45rem,2.6vw,2.2rem)]">

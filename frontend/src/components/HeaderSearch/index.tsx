@@ -3,6 +3,7 @@
 import {
   IconArrowRight,
   IconSearch,
+  IconSparkles,
   IconX,
 } from "@tabler/icons-react";
 import Image from "next/image";
@@ -15,6 +16,7 @@ import {
   type ProductListItem,
   type SearchResponse,
 } from "../../lib/api";
+import { openAgentChat } from "../../lib/agentChat";
 import { apiFetch } from "../../lib/auth";
 import { formatPrice } from "../../lib/catalog";
 import styles from "./search.module.css";
@@ -372,6 +374,25 @@ export default function HeaderSearch({
             id="header-search-panel"
             className={`absolute top-[calc(100%+8px)] right-0 left-0 z-70 rounded-2xl border p-4 text-left tracking-normal shadow-[0_18px_40px_rgba(0,0,0,0.18)] ${surfaceClasses}`}
           >
+            <button
+              data-no-spring
+              type="button"
+              className={`mb-3 flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-full border bg-transparent px-3 text-[0.6rem] uppercase tracking-[0.16em] text-current transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 ${actionClasses}`}
+              onClick={() => {
+                closeSearch();
+                openAgentChat();
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <IconSparkles size={16} stroke={1.75} aria-hidden="true" />
+                Comprar com agente
+              </span>
+              <IconArrowRight
+                size={14}
+                aria-hidden="true"
+                className="shrink-0"
+              />
+            </button>
             <div className="mb-3 flex items-center justify-between gap-3">
               <p className="text-[0.6rem] uppercase tracking-[0.18em] opacity-60">
                 {trimmedQuery ? "Sugestões" : "Vistos recentemente"}

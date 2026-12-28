@@ -13,7 +13,7 @@ export default function GoldenSpiral() {
       focusable="false"
     >
       <defs>
-        <filter id="intro-purple-neon" x="-30%" y="-30%" width="160%" height="160%">
+        <filter id="intro-red-neon" x="-30%" y="-30%" width="160%" height="160%">
           <feGaussianBlur stdDeviation="9" result="blur1" />
           <feGaussianBlur stdDeviation="24" result="blur2" />
           <feMerge>

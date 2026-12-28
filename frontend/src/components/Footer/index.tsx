@@ -15,7 +15,7 @@ export default function Footer() {
         <Link
           href="#inicio"
           aria-label="ZENϕ, início"
-          className="inline-flex w-fit text-white transition-opacity hover:text-purple-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          className="inline-flex w-fit text-white transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
           onClick={(event) => {
             event.preventDefault();
             window.scrollTo({

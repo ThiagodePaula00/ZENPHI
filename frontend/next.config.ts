@@ -92,6 +92,7 @@ const noStorePaths = [
   ...tokenPages,
   "/api/auth/:path*",
   "/api/admin/:path*",
+  "/api/agent/:path*",
   "/api/backend/:path*",
   "/conta",
   "/carrinho",

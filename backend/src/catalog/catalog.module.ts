@@ -31,5 +31,6 @@ import { SearchService } from './search.service.js';
     RecentProductsService,
     SearchService,
   ],
+  exports: [ProductsService, SearchService],
 })
 export class CatalogModule {}

@@ -7,6 +7,7 @@ import {
   IconMenu2,
   IconShield,
   IconShoppingCart,
+  IconSparkles,
   IconUser,
   IconX,
   type Icon,
@@ -17,6 +18,7 @@ import AdminNotificationBell from "../AdminNotificationBell";
 import OfferMarquee from "../OfferMarquee";
 import HeaderSearch from "../HeaderSearch";
 import ThemeToggle from "../ThemeToggle";
+import { openAgentChat } from "../../lib/agentChat";
 import { getBagCount, subscribeBag } from "../../lib/bag";
 import { useAuth } from "../../lib/auth";
 import {
@@ -276,10 +278,10 @@ export default function Header() {
       </nav>
 
       <Link
-        className={`flex items-center justify-self-center rounded-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 ${
+        className={`flex items-center justify-self-center rounded-sm transition-opacity duration-150 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 ${
           onThemedSurface
-            ? "text-foreground hover:text-purple-700 focus-visible:outline-foreground"
-            : "text-media-foreground hover:text-purple-700 focus-visible:outline-media-foreground"
+            ? "text-foreground focus-visible:outline-foreground"
+            : "text-media-foreground focus-visible:outline-media-foreground"
         }`}
         href="/"
         aria-label="ZENϕ, página inicial"
@@ -300,6 +302,23 @@ export default function Header() {
             overFeaturedImages={overFeaturedImages}
             triggerClassName={`${linkClasses} group`}
           />
+          <button
+            data-no-spring
+            type="button"
+            className={`${linkClasses} group cursor-pointer border-0 bg-transparent p-0`}
+            aria-label="Abrir assistente de compras"
+            title="Assistente"
+            onClick={openAgentChat}
+          >
+            <IconSparkles
+              stroke={1.75}
+              className="size-5 shrink-0"
+              aria-hidden="true"
+            />
+            <span aria-hidden="true" className={tooltipClasses}>
+              Assistente
+            </span>
+          </button>
           <AdminNotificationBell
             onThemedSurface={onThemedSurface}
             linkClasses={linkClasses}
