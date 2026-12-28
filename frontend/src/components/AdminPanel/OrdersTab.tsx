@@ -2,6 +2,7 @@
 
 import { IconBrandWhatsapp } from "@tabler/icons-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { publicUploadUrl } from "../../lib/api";
@@ -368,6 +369,49 @@ export default function OrdersTab({
               Total
             </span>
             <span>{formatPrice(detail.totalCents)}</span>
+          </div>
+
+          <div className="mt-6">
+            <h4 className="text-[0.64rem] uppercase tracking-[0.16em] text-foreground-muted">
+              Itens comprados
+            </h4>
+            <p className="mt-1 text-xs text-foreground-muted">
+              {detail.items.length}{" "}
+              {detail.items.length === 1 ? "artigo" : "artigos"}
+            </p>
+            <ul className="mt-4 flex flex-wrap gap-5">
+              {detail.items.map((item) => (
+                <li key={item.id} className="flex flex-col items-start gap-2">
+                  <Link
+                    href={`/produto/${item.productSlug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block w-24 cursor-pointer overflow-hidden rounded-md border border-border bg-foreground/5 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                  >
+                    <span className="relative block aspect-4/5 w-full overflow-hidden">
+                      {item.imageUrl ? (
+                        <Image
+                          src={publicUploadUrl(item.imageUrl)}
+                          alt={`${item.productName} na cor ${item.colorName}`}
+                          fill
+                          sizes="96px"
+                          className="object-contain"
+                        />
+                      ) : null}
+                    </span>
+                  </Link>
+                  <Link
+                    href={`/produto/${item.productSlug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[0.6rem] uppercase tracking-[0.14em] underline underline-offset-4 decoration-foreground/40 transition-colors hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                  >
+                    Ver detalhes do produto
+                    <span className="sr-only">: {item.productName}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 

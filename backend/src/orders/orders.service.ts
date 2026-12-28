@@ -941,8 +941,11 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
               p.price_cents AS "priceCents", ci.quantity,
               p.status AS "productStatus", p.is_active AS "isActive",
               (SELECT pi.url FROM product_images pi
+                LEFT JOIN product_variants pv ON pv.id = pi.variant_id
                 WHERE pi.product_id = p.id
-                ORDER BY (pi.variant_id = ci.variant_id) DESC, pi.position ASC
+                ORDER BY (pi.variant_id = ci.variant_id) DESC,
+                         (pv.color_name = v.color_name) DESC,
+                         pi.position ASC
                 LIMIT 1) AS "imageUrl"
          FROM cart_items ci
          JOIN carts c ON c.id = ci.cart_id
