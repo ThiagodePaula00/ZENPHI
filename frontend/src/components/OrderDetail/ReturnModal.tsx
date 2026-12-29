@@ -4,6 +4,7 @@ import { IconCheck, IconTruckReturn, IconUpload, IconX } from "@tabler/icons-rea
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import AdminSelect from "../AdminPanel/AdminSelect";
+import AnimatedDialog from "../AnimatedDialog";
 import ImageLightbox, { type LightboxView } from "../ImageLightbox";
 
 import { ApiError, apiFetch } from "../../lib/auth";
@@ -43,10 +44,12 @@ function errorText(caught: unknown, fallback: string): string {
 
 export default function ReturnModal({
   order,
+  open,
   onClose,
   onChanged,
 }: {
   order: OrderDetail;
+  open: boolean;
   onClose: () => void;
   onChanged: () => Promise<void> | void;
 }) {
@@ -179,19 +182,15 @@ export default function ReturnModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
+    <>
+    <AnimatedDialog
+      open={open}
+      onClose={onClose}
+      closeOnBackdrop={!busy}
+      overlayClassName="fixed inset-0 z-50 flex items-end justify-center bg-scrim/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      panelClassName="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-xl border border-border bg-background p-5 text-left text-foreground shadow-xl sm:rounded-md sm:p-6"
+      ariaLabelledBy="return-modal-title"
     >
-      <div
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-xl border border-border bg-background p-5 text-left text-foreground shadow-xl sm:rounded-md sm:p-6"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="return-modal-title"
-      >
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
             <h2
@@ -497,7 +496,7 @@ export default function ReturnModal({
             </div>
           </form>
         )}
-      </div>
+    </AnimatedDialog>
 
       <ImageLightbox
         view={viewer}
@@ -506,6 +505,6 @@ export default function ReturnModal({
           setViewer((current) => (current ? { ...current, index } : current))
         }
       />
-    </div>
+    </>
   );
 }

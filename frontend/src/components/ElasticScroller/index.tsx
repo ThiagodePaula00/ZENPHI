@@ -23,6 +23,7 @@ export default function ElasticScroller({ children, className = "" }: ElasticScr
     const scroller = scrollerRef.current;
     if (
       !event.isPrimary ||
+      event.pointerType !== "mouse" ||
       event.button !== 0 ||
       !scroller ||
       scroller.scrollWidth <= scroller.clientWidth + 1 ||
@@ -103,7 +104,7 @@ export default function ElasticScroller({ children, className = "" }: ElasticScr
   return (
     <div
       ref={scrollerRef}
-      className={`touch-pan-y overflow-x-auto overscroll-x-contain ${className}`}
+      className={`touch-auto overflow-x-auto overscroll-x-contain ${className}`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={(event) => releaseDrag(event.pointerId)}

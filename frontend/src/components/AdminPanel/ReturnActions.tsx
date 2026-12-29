@@ -10,6 +10,7 @@ import {
   type ReturnTrack,
 } from "../../lib/returns";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
+import AnimatedDialog from "../AnimatedDialog";
 import AdminSelect from "./AdminSelect";
 
 const primaryButton =
@@ -162,24 +163,17 @@ export default function ReturnActions({
         </button>
       </div>
 
-      {rejectOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !busy) {
-              setRejectOpen(false);
-            }
-          }}
-        >
-          <form
-            className="w-full max-w-lg rounded-t-xl border border-border bg-background p-5 text-left text-foreground shadow-xl sm:rounded-md sm:p-6"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`reject-title-${returnId}`}
-            onSubmit={reject}
-            noValidate
-          >
+      <AnimatedDialog
+        open={rejectOpen}
+        onClose={() => {
+          if (!busy) setRejectOpen(false);
+        }}
+        closeOnBackdrop={!busy}
+        overlayClassName="fixed inset-0 z-50 flex items-end justify-center bg-scrim/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        panelClassName="w-full max-w-lg rounded-t-xl border border-border bg-background p-5 text-left text-foreground shadow-xl sm:rounded-md sm:p-6"
+        ariaLabelledBy={`reject-title-${returnId}`}
+      >
+          <form onSubmit={reject} noValidate>
             <h3
               id={`reject-title-${returnId}`}
               className="text-[0.7rem] uppercase tracking-[0.18em]"
@@ -246,8 +240,7 @@ export default function ReturnActions({
               </button>
             </div>
           </form>
-        </div>
-      ) : null}
+      </AnimatedDialog>
     </>
   );
 }

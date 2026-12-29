@@ -11,6 +11,7 @@
   --foreground-muted: #565b5f;
   --border: #c6c8c6;
   --hero-block: #101214;
+  --dark-surface: #101214;
 
   /* Colors used over photography: the same in both themes */
   --media-foreground: #ffffff;
@@ -21,11 +22,12 @@
 .dark {
   color-scheme: dark;
 
-  --background: #101214;
+  --background: #202324;
   --foreground: #ffffff;
   --foreground-muted: #b6b9bb;
   --border: #3a3e41;
   --hero-block: #75787b;
+  --dark-surface: #202324;
 }
 
 @theme inline {
@@ -37,6 +39,7 @@
   --color-foreground-muted: var(--foreground-muted);
   --color-border: var(--border);
   --color-hero-block: var(--hero-block);
+  --color-dark-surface: var(--dark-surface);
 
   --color-media-foreground: var(--media-foreground);
   --color-media-contrast: var(--media-contrast);
@@ -209,6 +212,66 @@
   }
 }
 
+.floating-dialog-backdrop {
+  animation: floating-dialog-fade-in 220ms ease both;
+}
+
+.floating-dialog-panel {
+  animation: floating-dialog-slide-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.floating-dialog-closing {
+  animation: floating-dialog-fade-out 220ms ease-in both;
+}
+
+.floating-dialog-closing .floating-dialog-panel {
+  animation: floating-dialog-slide-out 220ms ease-in both;
+}
+
+@keyframes floating-dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes floating-dialog-fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes floating-dialog-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes floating-dialog-slide-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(28px) scale(0.98);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-old(root) {
     animation: none;
@@ -218,6 +281,15 @@
   ::view-transition-new(root) {
     animation: theme-reveal 620ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
     z-index: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-dialog-backdrop,
+  .floating-dialog-panel,
+  .floating-dialog-closing,
+  .floating-dialog-closing .floating-dialog-panel {
+    animation-duration: 0.01ms;
   }
 }
 

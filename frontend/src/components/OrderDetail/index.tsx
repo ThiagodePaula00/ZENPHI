@@ -807,13 +807,12 @@ export default function OrderDetail({ orderId }: { orderId: string }) {
         ) : null}
       </div>
 
-      {returnModalOpen ? (
-        <ReturnModal
-          order={order}
-          onClose={() => setReturnModalOpen(false)}
-          onChanged={reloadOrder}
-        />
-      ) : null}
+      <ReturnModal
+        order={order}
+        open={returnModalOpen}
+        onClose={() => setReturnModalOpen(false)}
+        onChanged={reloadOrder}
+      />
 
       <ImageLightbox
         view={viewer}

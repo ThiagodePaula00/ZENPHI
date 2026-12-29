@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
+import AnimatedDialog from "../AnimatedDialog";
 import { useProductColor } from "../ProductColor";
 
 type GalleryImage = {
@@ -210,13 +211,15 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
         {multiple ? `Imagem ${active + 1} de ${list.length}` : ""}
       </p>
 
-      {open && image ? (
-        <div
-          className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${name} em tela cheia`}
-        >
+      <AnimatedDialog
+        open={open && Boolean(image)}
+        overlayClassName="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-sm"
+        panelClassName="flex min-h-0 flex-1 flex-col"
+        ariaLabel={`${name} em tela cheia`}
+        closeOnBackdrop={false}
+      >
+        {image ? (
+          <>
           <div className="flex items-center justify-between px-5 py-4">
             <span className="text-[0.58rem] uppercase tracking-[0.2em] text-foreground-muted">
               {active + 1} / {list.length}
@@ -269,8 +272,9 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
               ))}
             </div>
           ) : null}
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </AnimatedDialog>
     </div>
   );
 }

@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { publicUploadUrl } from "../../lib/api";
 import { ApiError, useAuth } from "../../lib/auth";
 import { notifyConfirm, notifyError, notifySuccess } from "../../lib/toast";
+import AnimatedDialog from "../AnimatedDialog";
+import AdminSelect from "../AdminPanel/AdminSelect";
 import {
   deleteReview, deleteReviewAsAdmin, getEligiblePurchases, getReviews, submitReview,
   type EligiblePurchase, type Review, type ReviewPage,
@@ -290,9 +292,15 @@ export default function ProductReviews({ slug }: { slug: string }) {
           <h3 className="font-medium">Avaliar produto</h3>
           <label className="flex flex-col gap-2 text-sm">
             Compra entregue
-            <select value={purchase} onChange={(event) => setPurchase(event.target.value)} className="rounded-md border border-border bg-background p-2">
-              {eligible.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.size.toUpperCase()} · {item.colorName}</option>)}
-            </select>
+            <AdminSelect
+              ariaLabel="Compra entregue"
+              value={purchase}
+              options={eligible.map((item) => ({
+                value: item.id,
+                label: `${item.code} · ${item.size.toUpperCase()} · ${item.colorName}`,
+              }))}
+              onChange={setPurchase}
+            />
           </label>
           <div>
             <p className="mb-2 text-sm">Sua nota {rating ? `· ${rating.toLocaleString("pt-BR")} / 5` : ""}</p>
@@ -307,46 +315,86 @@ export default function ProductReviews({ slug }: { slug: string }) {
         </form>
       )}
       {error && <p role="alert" className="mt-3 text-sm">{error}</p>}
-      {viewingImages && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-sm"
-          role="dialog" aria-modal="true" aria-label="Foto da avaliação">
-          <div className="flex items-center justify-between px-5 py-4">
-            <span className="text-sm text-foreground-muted">
-              {viewingImages.index + 1} / {viewingImages.urls.length}
-            </span>
-            <button type="button" className="rounded-full border border-border px-4 py-2 text-sm"
-              onClick={() => setViewingImages(null)} aria-label="Fechar foto ampliada">
-              Fechar
-            </button>
-          </div>
-          <div className="flex min-h-0 flex-1 items-center justify-center gap-3 px-3 sm:px-6">
-            {viewingImages.urls.length > 1 && (
-              <button type="button" className="rounded-full border border-border px-3 py-2 text-sm"
-                onClick={() => stepViewingImage(-1)} aria-label="Foto anterior">&lt;</button>
-            )}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={publicUploadUrl(viewingImages.urls[viewingImages.index]!)} alt={`Foto ${viewingImages.index + 1} da avaliação ampliada`}
-              className="max-h-full max-w-full object-contain" />
-            {viewingImages.urls.length > 1 && (
-              <button type="button" className="rounded-full border border-border px-3 py-2 text-sm"
-                onClick={() => stepViewingImage(1)} aria-label="Próxima foto">&gt;</button>
-            )}
-          </div>
-          {viewingImages.urls.length > 1 && (
-            <div className="flex justify-center gap-2 overflow-x-auto px-5 pb-6">
-              {viewingImages.urls.map((url, index) => (
-                <button key={url} type="button" aria-label={`Ver foto ${index + 1}`}
-                  aria-current={index === viewingImages.index}
-                  className={`relative size-14 shrink-0 overflow-hidden rounded-sm border ${index === viewingImages.index ? "border-foreground" : "border-border"}`}
-                  onClick={() => setViewingImages((current) => current && ({ ...current, index }))}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={publicUploadUrl(url)} alt="" className="size-full object-cover" />
-                </button>
-              ))}
+      <AnimatedDialog
+        open={viewingImages !== null}
+        onClose={() => setViewingImages(null)}
+        overlayClassName="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-sm"
+        panelClassName="flex min-h-0 flex-1 flex-col"
+        ariaLabel="Foto da avaliação"
+      >
+        {viewingImages ? (
+          <>
+            <div className="flex items-center justify-between px-5 py-4">
+              <span className="text-sm text-foreground-muted">
+                {viewingImages.index + 1} / {viewingImages.urls.length}
+              </span>
+              <button
+                type="button"
+                className="rounded-full border border-border px-4 py-2 text-sm"
+                onClick={() => setViewingImages(null)}
+                aria-label="Fechar foto ampliada"
+              >
+                Fechar
+              </button>
             </div>
-          )}
-        </div>
-      )}
+            <div className="flex min-h-0 flex-1 items-center justify-center gap-3 px-3 sm:px-6">
+              {viewingImages.urls.length > 1 && (
+                <button
+                  type="button"
+                  className="rounded-full border border-border px-3 py-2 text-sm"
+                  onClick={() => stepViewingImage(-1)}
+                  aria-label="Foto anterior"
+                >
+                  &lt;
+                </button>
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={publicUploadUrl(
+                  viewingImages.urls[viewingImages.index]!,
+                )}
+                alt={`Foto ${viewingImages.index + 1} da avaliação ampliada`}
+                className="max-h-full max-w-full object-contain"
+              />
+              {viewingImages.urls.length > 1 && (
+                <button
+                  type="button"
+                  className="rounded-full border border-border px-3 py-2 text-sm"
+                  onClick={() => stepViewingImage(1)}
+                  aria-label="Próxima foto"
+                >
+                  &gt;
+                </button>
+              )}
+            </div>
+            {viewingImages.urls.length > 1 && (
+              <div className="flex justify-center gap-2 overflow-x-auto px-5 pb-6">
+                {viewingImages.urls.map((url, index) => (
+                  <button
+                    key={url}
+                    type="button"
+                    aria-label={`Ver foto ${index + 1}`}
+                    aria-current={index === viewingImages.index}
+                    className={`relative size-14 shrink-0 overflow-hidden rounded-sm border ${index === viewingImages.index ? "border-foreground" : "border-border"}`}
+                    onClick={() =>
+                      setViewingImages((current) =>
+                        current ? { ...current, index } : current,
+                      )
+                    }
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={publicUploadUrl(url)}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        ) : null}
+      </AnimatedDialog>
     </section>
   );
 }

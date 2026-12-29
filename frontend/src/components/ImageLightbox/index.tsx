@@ -3,6 +3,8 @@
 import { IconChevronLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 import { useEffect } from "react";
 
+import AnimatedDialog from "../AnimatedDialog";
+
 export type LightboxView = {
   urls: string[];
   index: number;
@@ -38,7 +40,17 @@ export default function ImageLightbox({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [view, count, onClose, onIndexChange]);
 
-  if (!view || count === 0) return null;
+  if (!view || count === 0) {
+    return (
+      <AnimatedDialog
+        open={false}
+        overlayClassName="fixed inset-0 z-[70] flex flex-col bg-background/95 backdrop-blur-sm"
+        panelClassName="flex min-h-0 flex-1 flex-col"
+      >
+        {null}
+      </AnimatedDialog>
+    );
+  }
 
   const current = Math.min(Math.max(view.index, 0), count - 1);
   const url = view.urls[current]!;
@@ -48,14 +60,12 @@ export default function ImageLightbox({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex flex-col bg-background/95 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${view.label} ampliada`}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <AnimatedDialog
+      open
+      onClose={onClose}
+      overlayClassName="fixed inset-0 z-[70] flex flex-col bg-background/95 backdrop-blur-sm"
+      panelClassName="flex min-h-0 flex-1 flex-col"
+      ariaLabel={`${view.label} ampliada`}
     >
       <div className="flex items-center justify-between gap-3 px-5 py-4">
         <span className="text-[0.6rem] uppercase tracking-[0.16em] text-foreground-muted">
@@ -122,6 +132,6 @@ export default function ImageLightbox({
       ) : (
         <div className="pb-4" />
       )}
-    </div>
+    </AnimatedDialog>
   );
 }
