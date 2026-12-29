@@ -7,6 +7,7 @@ import Footer from "../../../components/Footer";
 import Header from "../../../components/Header";
 import { ProductColorProvider } from "../../../components/ProductColor";
 import ProductGallery from "../../../components/ProductGallery";
+import ProductInfoAccordion from "../../../components/ProductInfoAccordion";
 import ProductGrid from "../../../components/ProductGrid";
 import ProductReviews from "../../../components/ProductReviews";
 import ProductPurchase from "../../../components/ProductPurchase";
@@ -124,38 +125,20 @@ export default async function ProductPage({ params }: PageProps) {
 
                 <ProductPurchase key={product.slug} productId={product.id} variants={product.variants} />
 
-                <div className="mt-8 border-y border-border">
-                  <details className="group border-b border-border py-3">
-                    <summary className="flex cursor-pointer list-none items-center justify-between text-[0.62rem] uppercase tracking-[0.16em]">
-                      Descrição
-                      <span
-                        className="text-base leading-none transition-transform group-open:rotate-45"
-                        aria-hidden="true"
-                      >
-                        +
-                      </span>
-                    </summary>
-                    <p className="mt-2 text-sm leading-relaxed text-foreground-muted">
-                      {product.description}
-                    </p>
-                  </details>
-
-                  <details className="group py-3">
-                    <summary className="flex cursor-pointer list-none items-center justify-between text-[0.62rem] uppercase tracking-[0.16em]">
-                      Envio e trocas
-                      <span
-                        className="text-base leading-none transition-transform group-open:rotate-45"
-                        aria-hidden="true"
-                      >
-                        +
-                      </span>
-                    </summary>
-                    <p className="mt-2 text-sm leading-relaxed text-foreground-muted">
-                      Enviamos para todo o Brasil. Trocas em até 30 dias, com a
-                      peça sem uso e com a etiqueta.
-                    </p>
-                  </details>
-                </div>
+                <ProductInfoAccordion
+                  key={product.slug}
+                  items={[
+                    {
+                      title: "Descrição",
+                      content: product.description,
+                    },
+                    {
+                      title: "Envio e trocas",
+                      content:
+                        "Enviamos para todo o Brasil. Trocas em até 30 dias, com a peça sem uso e com a etiqueta.",
+                    },
+                  ]}
+                />
               </div>
             </div>
           </ProductColorProvider>
