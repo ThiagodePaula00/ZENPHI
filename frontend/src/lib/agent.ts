@@ -20,6 +20,12 @@ export type AgentProduct = {
   stock: number;
   slug: string;
   imageUrl: string | null;
+  variants?: {
+    size: ProductSize;
+    colorName: string;
+    colorHex: string | null;
+    stockQuantity: number;
+  }[];
 };
 
 export type AgentCartItem = {
@@ -54,10 +60,11 @@ export type AgentOrder = {
 };
 
 export type AgentCheckoutPayload = {
-  preferenceId: string;
   initPoint: string;
-  orderId: string;
   total: number;
+  itemCount?: number;
+  preferenceId?: string;
+  orderId?: string;
   code?: string;
   provider?: string;
 };
@@ -148,12 +155,53 @@ export async function sendAgentMessage(
   };
 }
 
+async function remove(sessionId: string): Promise<Response> {
+  const headers: Record<string, string> = {
+    accept: "application/json",
+  };
+  const token = getAccessToken();
+
+  if (token) headers.authorization = `Bearer ${token}`;
+
+  return fetch(`/api/agent/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers,
+  });
+}
+
+export async function deleteAgentSession(sessionId: string): Promise<void> {
+  let response: Response;
+
+  try {
+    response = await remove(sessionId);
+
+    if (response.status === 401 && getAccessToken()) {
+      const renewed = await bootstrapAuth();
+      if (renewed) response = await remove(sessionId);
+    }
+  } catch {
+    throw new ApiError("Não foi possível conectar. Tente novamente.", 0);
+  }
+
+  if (!response.ok) {
+    const data: unknown = await response.json().catch(() => null);
+
+    throw new ApiError(
+      messageFrom(data, "Não foi possível excluir a conversa agora."),
+      response.status,
+    );
+  }
+}
+
+const INTERNAL_CHECKOUT_PATH = "/checkout";
 const INTERNAL_ORDER_PATH =
   /^\/pedidos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Only the internal order payment page (exact /pedidos/<uuid> path) and
- * Mercado Pago HTTPS URLs without credentials can open from a card.
+ * Only the internal checkout and order payment pages, plus Mercado Pago HTTPS
+ * URLs without credentials, can open from a card.
  */
 export function safeCheckoutDestination(value: string): string | null {
   if (typeof value !== "string") return null;
@@ -161,6 +209,7 @@ export function safeCheckoutDestination(value: string): string | null {
   const trimmed = value.trim();
 
   if (trimmed.length === 0 || trimmed.length > 2048) return null;
+  if (trimmed === INTERNAL_CHECKOUT_PATH) return trimmed;
   if (INTERNAL_ORDER_PATH.test(trimmed)) return trimmed;
 
   if (!trimmed.startsWith("https://")) return null;

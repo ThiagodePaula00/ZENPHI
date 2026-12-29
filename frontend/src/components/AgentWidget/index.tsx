@@ -6,13 +6,13 @@ import {
   IconArrowUp,
   IconChevronRight,
   IconCreditCard,
-  IconHistory,
   IconMessageCircle,
   IconPackage,
   IconPhoto,
   IconPlus,
   IconShoppingBag,
   IconSparkles,
+  IconTrash,
   IconX,
 } from "@tabler/icons-react";
 import Image from "next/image";
@@ -27,11 +27,12 @@ import {
   type ReactNode,
 } from "react";
 
-import type { ProductDetail } from "../../lib/api";
+import type { ProductDetail, ProductSize } from "../../lib/api";
 import { publicUploadUrl } from "../../lib/api";
 import {
   AGENT_MAX_LENGTH,
   AGENT_QUICK_ACTIONS,
+  deleteAgentSession,
   safeCheckoutDestination,
   sendAgentMessage,
   type AgentAction,
@@ -56,6 +57,7 @@ import { setBagCount } from "../../lib/bag";
 import { formatPrice, sizeLabel } from "../../lib/catalog";
 import { formatOrderDate } from "../../lib/orders";
 import { notifyError } from "../../lib/toast";
+import AnimatedDialog from "../AnimatedDialog";
 
 type ChatMessage = {
   id: string;
@@ -224,33 +226,34 @@ function normalizeProductDetail(product: ProductDetail): ProductDetail {
   };
 }
 
-function ModalShell({ children }: { children: ReactNode }) {
+function ModalShell({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode;
+}) {
   useEffect(() => {
+    if (!open) return;
+
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, []);
+  }, [open]);
 
   return (
-    <div
-      className="fixed inset-0 z-[3000] flex items-stretch justify-center bg-scrim/65 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeAgentChat();
-      }}
+    <AnimatedDialog
+      open={open}
+      onClose={closeAgentChat}
+      overlayClassName="fixed inset-0 z-[3000] flex items-stretch justify-center bg-scrim/65 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      panelClassName="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-background text-foreground shadow-[0_25px_80px_rgba(0,0,0,0.35)] sm:h-[min(740px,calc(100dvh-3rem))] sm:w-[min(1080px,calc(100vw-3rem))] sm:rounded-2xl sm:border sm:border-border"
+      ariaLabelledBy="agent-chat-title"
     >
-      <div
-        className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-background text-foreground shadow-[0_25px_80px_rgba(0,0,0,0.35)] sm:h-[min(740px,calc(100dvh-3rem))] sm:w-[min(1080px,calc(100vw-3rem))] sm:rounded-2xl sm:border sm:border-border"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="agent-chat-title"
-      >
-        {children}
-      </div>
-    </div>
+      {children}
+    </AnimatedDialog>
   );
 }
 
@@ -297,8 +300,9 @@ export default function AgentWidget() {
 
   const overHero = pathname === "/" && heroVisible;
 
-  if (!open) {
-    return (
+  return (
+    <>
+      {!open ? (
       <button
         type="button"
         onClick={openAgentChat}
@@ -312,17 +316,16 @@ export default function AgentWidget() {
       >
         <IconSparkles className="size-5.5" stroke={1.75} aria-hidden="true" />
       </button>
-    );
-  }
+      ) : null}
 
-  return (
-    <ModalShell>
+    <ModalShell open={open}>
       {status === "authenticated" && user ? (
         <ChatWorkspace key={user.id} user={user} />
       ) : (
         <AuthGate status={status} pathname={pathname} />
       )}
     </ModalShell>
+    </>
   );
 }
 
@@ -422,7 +425,20 @@ function ChatWorkspace({ user }: { user: PublicUser }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<AgentProduct | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 639px)");
+    const updateViewport = () => setIsMobileViewport(media.matches);
+
+    updateViewport();
+    media.addEventListener("change", updateViewport);
+
+    return () => media.removeEventListener("change", updateViewport);
+  }, []);
 
   const { sessions, activeId } = store;
   const activeSession = useMemo(
@@ -494,6 +510,48 @@ function ChatWorkspace({ user }: { user: PublicUser }) {
     setMobileHistoryOpen(false);
   }
 
+  async function deleteSession(id: string) {
+    if (deletingId) return;
+
+    setDeletingId(id);
+
+    try {
+      await deleteAgentSession(id);
+    } catch (caught) {
+      notifyError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Não foi possível excluir a conversa.",
+      );
+      setDeletingId(null);
+      setConfirmingId(null);
+      return;
+    }
+
+    setStore((current) => {
+      const remaining = current.sessions.filter((session) => session.id !== id);
+
+      if (remaining.length === 0) {
+        const fresh = createSession();
+        return { sessions: [fresh], activeId: fresh.id };
+      }
+
+      return {
+        sessions: remaining,
+        activeId: current.activeId === id ? remaining[0].id : current.activeId,
+      };
+    });
+
+    if (id === activeId) {
+      setPreview(null);
+      setError(null);
+      setInput("");
+    }
+
+    setDeletingId(null);
+    setConfirmingId(null);
+  }
+
   function selectSession(id: string) {
     setStore((current) => ({ ...current, activeId: id }));
     setPreview(null);
@@ -506,8 +564,6 @@ function ChatWorkspace({ user }: { user: PublicUser }) {
       const count = Number(action.payload.itemCount);
 
       if (Number.isFinite(count)) setBagCount(count);
-    } else if (action.type === "CHECKOUT_READY") {
-      setBagCount(0);
     }
   }
 
@@ -622,18 +678,37 @@ function ChatWorkspace({ user }: { user: PublicUser }) {
       ) : null}
 
       <aside
-        className={`w-[236px] shrink-0 flex-col border-r border-border bg-foreground/[0.03] max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:z-30 max-sm:w-[82%] max-sm:max-w-[280px] max-sm:shadow-2xl ${
-          mobileHistoryOpen ? "flex" : "hidden sm:flex"
+        id="agent-chat-history"
+        className={`flex w-[236px] shrink-0 flex-col border-r border-border bg-background transition-transform duration-300 ease-out motion-reduce:transition-none max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:z-30 max-sm:w-[82%] max-sm:max-w-[280px] max-sm:shadow-2xl sm:translate-x-0 ${
+          mobileHistoryOpen
+            ? "translate-x-0"
+            : "-translate-x-full pointer-events-none sm:pointer-events-auto"
         }`}
+        aria-hidden={
+          isMobileViewport && !mobileHistoryOpen ? true : undefined
+        }
+        inert={isMobileViewport && !mobileHistoryOpen}
         aria-label="Histórico de conversas"
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
-          <span className="text-[0.58rem] uppercase tracking-[0.18em] text-foreground-muted">
-            Conversas
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="grid size-10 cursor-pointer place-items-center rounded-full border border-border text-xl leading-none text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:hidden"
+              aria-label="Fechar histórico de conversas"
+              aria-controls="agent-chat-history"
+              aria-expanded={mobileHistoryOpen}
+              onClick={() => setMobileHistoryOpen(false)}
+            >
+              <span aria-hidden="true">←</span>
+            </button>
+            <span className="text-[0.58rem] uppercase tracking-[0.18em] text-foreground-muted">
+              Conversas
+            </span>
+          </div>
           <button
             type="button"
-            className="grid size-8 cursor-pointer place-items-center rounded-full border border-border text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            className="grid size-10 cursor-pointer place-items-center rounded-full border border-border text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
             aria-label="Nova conversa"
             title="Nova conversa"
             onClick={startNewChat}
@@ -654,30 +729,78 @@ function ChatWorkspace({ user }: { user: PublicUser }) {
 
                 return (
                   <li key={session.id}>
-                    <button
-                      type="button"
-                      className={`flex w-full cursor-pointer flex-col gap-1 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${
-                        active
-                          ? "bg-background shadow-sm ring-1 ring-border"
-                          : "hover:bg-background/70"
-                      }`}
-                      aria-current={active ? "true" : undefined}
-                      onClick={() => selectSession(session.id)}
-                    >
-                      <span className="flex items-center gap-2">
-                        <IconMessageCircle
-                          className="size-3.5 shrink-0 text-foreground"
-                          stroke={1.75}
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0 truncate text-xs font-medium">
+                    {confirmingId === session.id ? (
+                      <div
+                        className="rounded-xl border border-border bg-background p-2.5"
+                        role="group"
+                        aria-label={`Excluir conversa ${session.title}`}
+                      >
+                        <p className="text-xs font-medium">Excluir conversa?</p>
+                        <p className="mt-1 truncate text-[0.55rem] text-foreground-muted">
                           {session.title}
-                        </span>
-                      </span>
-                      <span className="pl-5.5 text-[0.55rem] text-foreground-muted">
-                        {formatChatDate(session.updatedAt)}
-                      </span>
-                    </button>
+                        </p>
+                        <div className="mt-2 flex gap-2">
+                          <button
+                            type="button"
+                            className="min-h-8 flex-1 cursor-pointer rounded-full border border-border px-2 text-[0.55rem] uppercase tracking-[0.1em] text-foreground transition-colors hover:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                            disabled={deletingId === session.id}
+                            onClick={() => setConfirmingId(null)}
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            className="min-h-8 flex-1 cursor-pointer rounded-full bg-foreground px-2 text-[0.55rem] uppercase tracking-[0.1em] text-background transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                            disabled={deletingId === session.id}
+                            onClick={() => void deleteSession(session.id)}
+                          >
+                            {deletingId === session.id ? "Excluindo..." : "Excluir"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className={`flex items-center gap-1 rounded-xl pr-1.5 transition-colors ${
+                          active
+                            ? "bg-background shadow-sm ring-1 ring-border"
+                            : "hover:bg-background/70"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded-xl px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                          aria-current={active ? "true" : undefined}
+                          onClick={() => selectSession(session.id)}
+                        >
+                          <span className="flex items-center gap-2">
+                            <IconMessageCircle
+                              className="size-3.5 shrink-0 text-foreground"
+                              stroke={1.75}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 truncate text-xs font-medium">
+                              {session.title}
+                            </span>
+                          </span>
+                          <span className="pl-5.5 text-[0.55rem] text-foreground-muted">
+                            {formatChatDate(session.updatedAt)}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-foreground-muted transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                          aria-label={`Excluir conversa ${session.title}`}
+                          title="Excluir conversa"
+                          onClick={() => setConfirmingId(session.id)}
+                        >
+                          <IconTrash
+                            className="size-3.5"
+                            stroke={1.75}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -690,11 +813,13 @@ function ChatWorkspace({ user }: { user: PublicUser }) {
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-5">
           <button
             type="button"
-            className="grid size-9 cursor-pointer place-items-center rounded-full border border-border text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:hidden"
+            className="grid size-10 cursor-pointer place-items-center rounded-full border border-border text-xl leading-none text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:hidden"
             aria-label="Abrir histórico de conversas"
+            aria-controls="agent-chat-history"
+            aria-expanded={mobileHistoryOpen}
             onClick={() => setMobileHistoryOpen(true)}
           >
-            <IconHistory className="size-4.5" stroke={1.75} aria-hidden="true" />
+            <span aria-hidden="true">→</span>
           </button>
 
           <span className="hidden size-8 place-items-center rounded-full bg-foreground text-background sm:grid">
@@ -749,6 +874,12 @@ function ChatWorkspace({ user }: { user: PublicUser }) {
                   message={message}
                   onPreview={setPreview}
                   onCheckout={goToCheckout}
+                  onChooseVariant={(product, size, color) =>
+                    void submitMessage(
+                      `Quero ${product.name} na cor ${color} e tamanho ${size.toUpperCase()}.`,
+                    )
+                  }
+                  sending={sending}
                 />
               ))}
             </div>
@@ -867,10 +998,18 @@ function MessageRow({
   message,
   onPreview,
   onCheckout,
+  onChooseVariant,
+  sending,
 }: {
   message: ChatMessage;
   onPreview: (product: AgentProduct) => void;
   onCheckout: (payload: AgentCheckoutPayload) => void;
+  onChooseVariant: (
+    product: AgentProduct,
+    size: ProductSize,
+    color: string,
+  ) => void;
+  sending: boolean;
 }) {
   if (message.role === "user") {
     return (
@@ -896,6 +1035,8 @@ function MessageRow({
             action={message.action}
             onPreview={onPreview}
             onCheckout={onCheckout}
+            onChooseVariant={onChooseVariant}
+            sending={sending}
           />
         ) : null}
       </div>
@@ -907,16 +1048,26 @@ function ActionCard({
   action,
   onPreview,
   onCheckout,
+  onChooseVariant,
+  sending,
 }: {
   action: AgentAction;
   onPreview: (product: AgentProduct) => void;
   onCheckout: (payload: AgentCheckoutPayload) => void;
+  onChooseVariant: (
+    product: AgentProduct,
+    size: ProductSize,
+    color: string,
+  ) => void;
+  sending: boolean;
 }) {
   if (action.type === "PRODUCT_RESULTS") {
     return (
       <ProductResults
         products={Array.isArray(action.payload.items) ? action.payload.items : []}
         onPreview={onPreview}
+        onChooseVariant={onChooseVariant}
+        sending={sending}
       />
     );
   }
@@ -939,61 +1090,204 @@ function ActionCard({
 function ProductResults({
   products,
   onPreview,
+  onChooseVariant,
+  sending,
 }: {
   products: AgentProduct[];
   onPreview: (product: AgentProduct) => void;
+  onChooseVariant: (
+    product: AgentProduct,
+    size: ProductSize,
+    color: string,
+  ) => void;
+  sending: boolean;
 }) {
   if (products.length === 0) return null;
 
   return (
     <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
       {products.map((product) => (
-        <button
+        <ProductResultCard
           key={product.id}
-          type="button"
-          className="group cursor-pointer overflow-hidden rounded-xl border border-border bg-background text-left transition-shadow hover:shadow-[0_10px_26px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          aria-label={`Ver preview de ${product.name}`}
-          onClick={() => onPreview(product)}
-        >
-          <div className="relative aspect-[4/5] w-full overflow-hidden bg-foreground/5">
-            {product.imageUrl ? (
-              <Image
-                className="object-contain transition-transform duration-300 group-hover:scale-[1.03]"
-                src={publicUploadUrl(product.imageUrl)}
-                alt={product.name}
-                fill
-                sizes="(max-width: 640px) 42vw, 200px"
-              />
-            ) : (
-              <div className="grid h-full place-items-center text-foreground-muted">
-                <IconPhoto className="size-6" stroke={1.5} aria-hidden="true" />
-              </div>
-            )}
-            {product.stock <= 0 ? (
-              <span className="absolute top-2 left-2 rounded-full bg-background/90 px-2 py-0.5 text-[0.5rem] uppercase tracking-[0.12em] text-foreground">
-                Esgotado
-              </span>
-            ) : product.stock <= 5 ? (
-              <span className="absolute top-2 left-2 rounded-full bg-background/90 px-2 py-0.5 text-[0.5rem] uppercase tracking-[0.12em] text-foreground">
-                {product.stock} un.
-              </span>
-            ) : null}
-          </div>
-          <div className="p-3">
-            <p className="line-clamp-2 text-[0.66rem] leading-relaxed tracking-[0.08em] uppercase">
-              {product.name}
-            </p>
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <span className="text-sm">{formatPrice(product.price)}</span>
-              <span className="flex items-center gap-0.5 text-[0.52rem] uppercase tracking-[0.1em] text-foreground-muted">
-                Ver
-                <IconChevronRight className="size-3" stroke={1.75} aria-hidden="true" />
-              </span>
-            </div>
-          </div>
-        </button>
+          product={product}
+          onPreview={onPreview}
+          onChooseVariant={onChooseVariant}
+          sending={sending}
+        />
       ))}
     </div>
+  );
+}
+
+function ProductResultCard({
+  product,
+  onPreview,
+  onChooseVariant,
+  sending,
+}: {
+  product: AgentProduct;
+  onPreview: (product: AgentProduct) => void;
+  onChooseVariant: (
+    product: AgentProduct,
+    size: ProductSize,
+    color: string,
+  ) => void;
+  sending: boolean;
+}) {
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [selectedSize, setSelectedSize] = useState<ProductSize | null>(null);
+  const variants = (Array.isArray(product.variants) ? product.variants : [])
+    .filter((variant) => variant.stockQuantity > 0)
+    .filter(
+      (variant, index, all) =>
+        all.findIndex(
+          (candidate) =>
+            candidate.size === variant.size &&
+            candidate.colorName.toLocaleLowerCase("pt-BR") ===
+              variant.colorName.toLocaleLowerCase("pt-BR"),
+        ) === index,
+    );
+  const colors = Array.from(
+    new Map(
+      variants.map((variant) => [
+        variant.colorName.toLocaleLowerCase("pt-BR"),
+        variant,
+      ]),
+    ).values(),
+  );
+  const sizes = selectedColor
+    ? variants
+        .filter((variant) => variant.colorName === selectedColor)
+        .map((variant) => variant.size)
+    : [];
+  const selectedVariant = variants.find(
+    (variant) =>
+      variant.colorName === selectedColor && variant.size === selectedSize,
+  );
+
+  return (
+    <article className="group overflow-hidden rounded-xl border border-border bg-background transition-shadow hover:shadow-[0_10px_26px_rgba(0,0,0,0.12)]">
+      <button
+        type="button"
+        className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+        aria-label={`Ver preview de ${product.name}`}
+        onClick={() => onPreview(product)}
+      >
+        <div className="relative aspect-[4/5] w-full overflow-hidden bg-foreground/5">
+          {product.imageUrl ? (
+            <Image
+              className="object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+              src={publicUploadUrl(product.imageUrl)}
+              alt={product.name}
+              fill
+              sizes="(max-width: 640px) 42vw, 200px"
+            />
+          ) : (
+            <div className="grid h-full place-items-center text-foreground-muted">
+              <IconPhoto className="size-6" stroke={1.5} aria-hidden="true" />
+            </div>
+          )}
+          {product.stock <= 0 ? (
+            <span className="absolute top-2 left-2 rounded-full bg-background/90 px-2 py-0.5 text-[0.5rem] uppercase tracking-[0.12em] text-foreground">
+              Esgotado
+            </span>
+          ) : product.stock <= 5 ? (
+            <span className="absolute top-2 left-2 rounded-full bg-background/90 px-2 py-0.5 text-[0.5rem] uppercase tracking-[0.12em] text-foreground">
+              {product.stock} un.
+            </span>
+          ) : null}
+        </div>
+        <div className="p-3">
+          <p className="line-clamp-2 text-[0.66rem] leading-relaxed tracking-[0.08em] uppercase">
+            {product.name}
+          </p>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <span className="text-sm">{formatPrice(product.price)}</span>
+            <span className="flex items-center gap-0.5 text-[0.52rem] uppercase tracking-[0.1em] text-foreground-muted">
+              Ver
+              <IconChevronRight className="size-3" stroke={1.75} aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      </button>
+
+      {colors.length > 0 ? (
+        <div className="border-t border-border px-3 py-3">
+          <p className="text-[0.54rem] uppercase tracking-[0.12em] text-foreground-muted">
+            Escolha uma cor
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {colors.map((variant) => (
+              <button
+                key={variant.colorName}
+                type="button"
+                aria-pressed={selectedColor === variant.colorName}
+                disabled={sending}
+                className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-1 text-[0.58rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50 ${
+                  selectedColor === variant.colorName
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border hover:border-foreground/50"
+                }`}
+                onClick={() => {
+                  setSelectedColor(variant.colorName);
+                  setSelectedSize(null);
+                }}
+              >
+                {variant.colorHex && /^#[\da-f]{3,8}$/i.test(variant.colorHex) ? (
+                  <span
+                    className="size-3 shrink-0 rounded-full border border-foreground/20"
+                    style={{ backgroundColor: variant.colorHex }}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                {variant.colorName}
+              </button>
+            ))}
+          </div>
+          {selectedColor ? (
+            <>
+              <p className="mt-3 text-[0.54rem] uppercase tracking-[0.12em] text-foreground-muted">
+                Tamanhos em {selectedColor}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {sizes.map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    aria-pressed={selectedSize === size}
+                    disabled={sending}
+                    className={`grid min-h-8 min-w-8 cursor-pointer place-items-center rounded-md border px-2 text-[0.58rem] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50 ${
+                      selectedSize === size
+                        ? "border-foreground bg-foreground text-background"
+                        : "border-border hover:border-foreground/50"
+                    }`}
+                    onClick={() => setSelectedSize(size)}
+                  >
+                    {sizeLabel(size)}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          {selectedVariant ? (
+            <button
+              type="button"
+              disabled={sending}
+              className="mt-3 min-h-9 w-full cursor-pointer rounded-full bg-foreground px-3 text-[0.55rem] uppercase tracking-[0.1em] text-background transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() =>
+                onChooseVariant(
+                  product,
+                  selectedVariant.size,
+                  selectedVariant.colorName,
+                )
+              }
+            >
+              Quero {selectedVariant.colorName} · {sizeLabel(selectedVariant.size)}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </article>
   );
 }
 
@@ -1086,7 +1380,7 @@ function CheckoutCard({
           aria-hidden="true"
         />
         <p className="text-[0.58rem] uppercase tracking-[0.16em]">
-          Pagamento pronto
+          Pagamento
         </p>
       </div>
       <p className="mt-2 text-sm">
@@ -1098,10 +1392,10 @@ function CheckoutCard({
         className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full bg-foreground px-5 text-[0.62rem] uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         onClick={() => onCheckout(payload)}
       >
-        Finalizar compra
+        Ir para pagamento
       </button>
       <p className="mt-2 text-[0.58rem] leading-relaxed text-foreground-muted">
-        Você será levado à página de pagamento com segurança.
+        Escolha Pix, cartão ou boleto e aplique seu cupom na próxima tela.
       </p>
     </div>
   );
@@ -1144,6 +1438,7 @@ function OrdersCard({ orders }: { orders: AgentOrder[] }) {
                 </p>
               </div>
               <Link
+                data-press-feedback
                 className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border px-3 text-[0.55rem] uppercase tracking-[0.12em] text-foreground no-underline transition-colors hover:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                 href={`/pedidos/${order.id}`}
                 onClick={closeAgentChat}
@@ -1368,6 +1663,16 @@ function ProductPreview({
             ) : null}
           </>
         )}
+
+        <Link
+          data-press-feedback
+          href={`/produto/${product.slug}`}
+          className="mt-5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-foreground px-5 text-[0.6rem] uppercase tracking-[0.16em] text-background no-underline transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          onClick={closeAgentChat}
+        >
+          Ver página do produto
+          <IconChevronRight className="size-3.5" stroke={1.75} aria-hidden="true" />
+        </Link>
       </div>
     </aside>
   );
