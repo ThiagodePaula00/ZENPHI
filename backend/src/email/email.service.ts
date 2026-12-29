@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { isEmail } from 'class-validator';
 import type { CreateEmailOptions, Resend } from 'resend';
 
+import { EMAIL_LOGO_BASE64, EMAIL_LOGO_CID } from './email-logo.js';
+
 export const EMAIL_CONFIG = Symbol('EMAIL_CONFIG');
 export const RESEND_CLIENT = Symbol('RESEND_CLIENT');
 
@@ -101,6 +103,18 @@ export class EmailService {
       html: input.html,
       text: input.text,
       ...(this.config.replyTo ? { replyTo: this.config.replyTo } : {}),
+      ...(input.html.includes(`cid:${EMAIL_LOGO_CID}`)
+        ? {
+            attachments: [
+              {
+                filename: 'logo.png',
+                content: EMAIL_LOGO_BASE64,
+                contentType: 'image/png',
+                contentId: EMAIL_LOGO_CID,
+              },
+            ],
+          }
+        : {}),
     };
 
     let response: Awaited<ReturnType<ResendLike['emails']['send']>>;

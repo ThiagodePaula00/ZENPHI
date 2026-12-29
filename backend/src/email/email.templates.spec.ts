@@ -9,6 +9,8 @@ import {
   emailChangeConfirmTemplate,
   emailChangedTemplate,
   emailChangeNotifyTemplate,
+  newsletterProductTemplate,
+  orderDeliveredTemplate,
   passwordChangedTemplate,
   passwordResetTemplate,
   returnApprovedTemplate,
@@ -110,11 +112,31 @@ describe('email templates', () => {
     }
   });
 
-  it('usa o logo público como imagem absoluta no cabeçalho', () => {
+  it('usa o logo inline via CID no cabeçalho, sem URL pública', () => {
     const { html } = welcomeTemplate('Ana');
 
-    expect(html).toContain(
-      '<img src="http://localhost:3003/logo.png" alt="ZENφ"',
-    );
+    expect(html).toContain('<img src="cid:zenphi-logo" alt="ZENφ"');
+    expect(html).not.toContain('/logo.png');
+  });
+
+  it('usa botões cinza nos templates com botão', () => {
+    const orderLink = 'http://localhost:3003/pedidos/abc';
+    const templates = [
+      verifyEmailTemplate('Ana', LINK),
+      passwordResetTemplate('Ana', LINK),
+      orderDeliveredTemplate('Ana', 'ZEN-1', orderLink),
+      returnApprovedTemplate('Ana', 'ZEN-1', 'R$ 10,00', orderLink),
+      newsletterProductTemplate(
+        'Boné Zenphi',
+        'R$ 79,90',
+        'http://localhost:3003/produto/bone-zenphi',
+        'http://localhost:3003/descadastrar-newsletter',
+      ),
+    ];
+
+    for (const template of templates) {
+      expect(template.html).toContain('background:#6b7280;color:#fff');
+      expect(template.html).not.toContain('background:#111;');
+    }
   });
 });

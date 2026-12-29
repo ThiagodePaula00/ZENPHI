@@ -1,4 +1,4 @@
-import { frontendUrl } from '../config/email.js';
+import { EMAIL_LOGO_CID } from './email-logo.js';
 
 export type EmailTemplate = {
   subject: string;
@@ -21,12 +21,13 @@ function paragraph(content: string): string {
 }
 
 function button(label: string, url: string): string {
-  return `<p style="margin:24px 0;"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#111;color:#fff;text-decoration:none;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;">${escapeHtml(label)}</a></p>`;
+  // Neutral gray stands out on both light and dark e-mail themes.
+  return `<p style="margin:24px 0;"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#6b7280;color:#fff;text-decoration:none;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;">${escapeHtml(label)}</a></p>`;
 }
 
 function layout(paragraphs: string[], footerNote?: string): string {
-  // Absolute PNG URL: e-mail clients do not support SVG or relative paths.
-  const logoUrl = `${frontendUrl()}/logo.png`;
+  // Inline CID image: works without a public URL and without remote image loading.
+  const logoSrc = `cid:${EMAIL_LOGO_CID}`;
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -37,7 +38,7 @@ function layout(paragraphs: string[], footerNote?: string): string {
   </head>
   <body style="margin:0;padding:24px;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;">
     <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e0;border-radius:12px;padding:32px;">
-      <p style="margin:0 0 24px;"><img src="${escapeHtml(logoUrl)}" alt="ZENφ" width="120" height="52" style="display:block;border:0;width:120px;height:auto;" /></p>
+      <p style="margin:0 0 24px;"><img src="${escapeHtml(logoSrc)}" alt="ZENφ" width="120" height="52" style="display:block;border:0;width:120px;height:auto;" /></p>
       ${paragraphs.join('\n')}
       <hr style="border:0;border-top:1px solid #e4e4e0;margin:24px 0;" />
       <p style="margin:0;font-size:12px;line-height:1.6;color:#777;">${escapeHtml(

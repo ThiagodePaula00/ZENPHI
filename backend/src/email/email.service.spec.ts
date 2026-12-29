@@ -79,6 +79,26 @@ describe('EmailService', () => {
     );
   });
 
+  it('anexa o logo inline via CID quando o HTML referencia cid:zenphi-logo', async () => {
+    const { send, client } = makeClient({ data: { id: 'email_3' }, error: null });
+    const service = new EmailService(devConfig, client);
+
+    await service.send({
+      ...BASE_INPUT,
+      html: '<p><img src="cid:zenphi-logo" alt="ZENφ" /></p>',
+    });
+
+    const payload = send.mock.calls[0][0];
+    expect(payload.attachments).toEqual([
+      {
+        filename: 'logo.png',
+        content: expect.any(String),
+        contentType: 'image/png',
+        contentId: 'zenphi-logo',
+      },
+    ]);
+  });
+
   it('sem EMAIL_TEST_RECIPIENT em desenvolvimento apenas registra e não chama o Resend', async () => {
     const { send, client } = makeClient({ data: { id: 'email_1' }, error: null });
     const service = new EmailService({ ...devConfig, testRecipient: null }, client);
