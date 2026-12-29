@@ -7,7 +7,12 @@ export function SpinLoader({ className = "" }: SpinLoaderProps) {
 
   return (
     <div className={classes}>
-      <svg className="animate-svg-rotate h-10 w-10" viewBox="22 22 44 44">
+      <svg
+        className="animate-svg-rotate h-10 w-10"
+        viewBox="22 22 44 44"
+        role="img"
+        aria-label="Carregando"
+      >
         <circle
           className="animate-svg-dash text-foreground"
           cx="44"

@@ -1585,7 +1585,7 @@ function ProductPreview({
                 <Image
                   className="object-contain"
                   src={item.url}
-                  alt=""
+                  alt={`${item.alt || product.name} - imagem ${index + 1} de ${images.length}`}
                   fill
                   sizes="56px"
                 />

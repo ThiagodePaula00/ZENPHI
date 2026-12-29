@@ -125,7 +125,7 @@ export default function ImageLightbox({
               onClick={() => onIndexChange(index)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={thumb} alt="" className="size-full object-cover" />
+              <img src={thumb} alt={`${view.label} ${index + 1} de ${count}`} className="size-full object-cover" />
             </button>
           ))}
         </div>

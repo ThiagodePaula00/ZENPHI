@@ -234,7 +234,7 @@ export default function ProductReviews({ slug }: { slug: string }) {
           <div className="flex items-center gap-3">
             {review.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={publicUploadUrl(review.avatarUrl)} alt="" className="size-10 rounded-full object-cover" />
+              <img src={publicUploadUrl(review.avatarUrl)} alt={`Foto de perfil de ${review.name}`} className="size-10 rounded-full object-cover" />
             ) : (
               <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-foreground/10 text-sm">{review.name.charAt(0).toUpperCase()}</span>
             )}
@@ -385,7 +385,7 @@ export default function ProductReviews({ slug }: { slug: string }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={publicUploadUrl(url)}
-                      alt=""
+                      alt={`Foto ${index + 1} da avaliação`}
                       className="size-full object-cover"
                     />
                   </button>

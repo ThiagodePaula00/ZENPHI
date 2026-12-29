@@ -125,7 +125,7 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
                 <Image
                   className="object-contain"
                   src={item.url}
-                  alt=""
+                  alt={`${item.alt || name} - imagem ${index + 1} de ${list.length}`}
                   fill
                   sizes="4rem"
                 />
@@ -264,7 +264,7 @@ export default function ProductGallery({ name, images }: ProductGalleryProps) {
                   <Image
                     className="object-contain"
                     src={item.url}
-                    alt=""
+                    alt={`${item.alt || name} - imagem ${index + 1} de ${list.length}`}
                     fill
                     sizes="3.5rem"
                   />

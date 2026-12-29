@@ -10,7 +10,7 @@ export function Stars({ rating, onChange }: { rating: number; onChange?: (rating
           <span key={index} className="relative inline-flex size-6 text-foreground">
             <IconStar className="size-6 text-foreground-muted" stroke={1.5} aria-hidden="true" />
             <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }} aria-hidden="true">
-              <IconStarFilled className="size-6 max-w-none" />
+              <IconStarFilled className="size-6 max-w-none" aria-hidden="true" />
             </span>
             {onChange && (index === 0 ? [1] : [0.5, 1]).map((part) => (
               <button

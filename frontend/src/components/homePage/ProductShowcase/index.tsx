@@ -531,7 +531,7 @@ export default function ProductShowcase({ products }: ProductShowcaseProps) {
               <Image
                 className="pointer-events-none object-contain select-none"
                 src={product.image}
-                alt=""
+                alt={product.name}
                 fill
                 loading="lazy"
                 sizes="(max-width: 820px) 86vw, (max-width: 1444px) 36vw, 520px"
