@@ -120,8 +120,8 @@ export class SimulatedPaymentGateway implements PaymentGateway {
     providerPaymentId: string;
     amountCents: number;
     idempotencyKey: string;
-  }): Promise<void> {
-    return;
+  }): Promise<{ providerRefundId: string }> {
+    return { providerRefundId: `sim_refund_${randomUUID()}` };
   }
 
   verifyWebhook(): boolean {

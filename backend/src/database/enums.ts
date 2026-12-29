@@ -80,6 +80,15 @@ export const PAYMENT_PROVIDERS = ['simulated', 'mercadopago'] as const;
 
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
+export const PAYMENT_REFUND_STATUSES = [
+  'pending',
+  'processing',
+  'succeeded',
+  'failed',
+] as const;
+
+export type PaymentRefundStatus = (typeof PAYMENT_REFUND_STATUSES)[number];
+
 export const ORDER_MESSAGE_SENDERS = ['user', 'admin'] as const;
 
 export type OrderMessageSender = (typeof ORDER_MESSAGE_SENDERS)[number];

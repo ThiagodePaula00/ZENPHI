@@ -10,6 +10,8 @@ import { OrdersController } from './orders.controller.js';
 import { OrdersGateway } from './orders.gateway.js';
 import { OrdersService } from './orders.service.js';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payment.gateway.js';
+import { PaymentRefundsQueue } from './payment-refunds.queue.js';
+import { PaymentRefundsService } from './payment-refunds.service.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 import { SimulatedPaymentGateway } from './simulated-payment.gateway.js';
@@ -21,6 +23,8 @@ import { SimulatedPaymentGateway } from './simulated-payment.gateway.js';
     OrdersService,
     OrdersGateway,
     PaymentsService,
+    PaymentRefundsQueue,
+    PaymentRefundsService,
     OrderLockService,
     {
       provide: PAYMENT_GATEWAY,
@@ -33,6 +37,12 @@ import { SimulatedPaymentGateway } from './simulated-payment.gateway.js';
       },
     },
   ],
-  exports: [OrdersService, PaymentsService, PAYMENT_GATEWAY],
+  exports: [
+    OrdersService,
+    PaymentsService,
+    PaymentRefundsQueue,
+    PaymentRefundsService,
+    PAYMENT_GATEWAY,
+  ],
 })
 export class OrdersModule {}

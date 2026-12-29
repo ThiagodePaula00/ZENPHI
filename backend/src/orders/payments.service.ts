@@ -23,6 +23,7 @@ import type {
 } from '../database/enums.js';
 import { OrdersGateway } from './orders.gateway.js';
 import { enqueueOrderEmail } from './order-email.js';
+import { PaymentRefundsService } from './payment-refunds.service.js';
 import {
   PAYMENT_GATEWAY,
   type CardInput,
@@ -54,7 +55,7 @@ type ApplyOutcome =
   | { kind: 'missing' }
   | {
       kind: 'applied';
-      refundNeeded: boolean;
+      refundId: string | null;
       providerPaymentId: string;
       amountCents: number;
       userId: string;
@@ -72,6 +73,7 @@ export class PaymentsService {
     private readonly events: OrdersGateway,
     private readonly emailQueue: EmailQueue,
     private readonly newsletter: NewsletterService,
+    private readonly refunds: PaymentRefundsService,
   ) {}
 
   get providerName(): PaymentProvider {
@@ -237,7 +239,7 @@ export class PaymentsService {
           ],
         );
 
-        let refundNeeded = false;
+        let refundId: string | null = null;
         let newlyPaid = false;
         let releasedProductIds: string[] = [];
 
@@ -261,8 +263,15 @@ export class PaymentsService {
               [order.id],
             );
           } else if (order.status === 'canceled' || order.status === 'expired') {
-            // Money arrived after the order was closed: refund it.
-            refundNeeded = true;
+            // Money arrived after the order was closed: persist the refund
+            // operation in the same transaction (transactional outbox).
+            refundId = await this.refunds.recordLatePaymentRefund(manager, {
+              orderId: order.id,
+              paymentId: payment.id,
+              provider: input.provider,
+              providerPaymentId: input.providerPaymentId,
+              amountCents: payment.amountCents,
+            });
           }
         } else if (
           input.status === 'failed' &&
@@ -291,7 +300,7 @@ export class PaymentsService {
 
         return {
           kind: 'applied',
-          refundNeeded,
+          refundId,
           providerPaymentId: input.providerPaymentId,
           amountCents: payment.amountCents,
           userId: order.userId,
@@ -301,8 +310,8 @@ export class PaymentsService {
       },
     );
 
-    if (outcome.kind === 'applied' && outcome.refundNeeded) {
-      await this.refundLatePayment(input, outcome.providerPaymentId, outcome.amountCents);
+    if (outcome.kind === 'applied' && outcome.refundId) {
+      await this.refunds.tryEnqueue(outcome.refundId);
     }
 
     if (outcome.kind === 'applied') {
@@ -318,37 +327,6 @@ export class PaymentsService {
     }
 
     return outcome;
-  }
-
-  private async refundLatePayment(
-    input: ApplyInput,
-    providerPaymentId: string,
-    amountCents: number,
-  ): Promise<void> {
-    try {
-      if (input.provider !== 'simulated') {
-        await this.gateway.refund({
-          providerPaymentId,
-          amountCents,
-          idempotencyKey: `late-${input.orderId}`,
-        });
-      }
-
-      await this.dataSource.query(
-        `UPDATE payments SET status = 'refunded', updated_at = now() WHERE id = $1`,
-        [input.paymentId],
-      );
-      logEvent('warn', 'late_payment_refunded', {
-        orderId: input.orderId,
-        paymentId: input.paymentId,
-      });
-    } catch (error) {
-      logEvent('error', 'late_payment_refund_failed', {
-        orderId: input.orderId,
-        paymentId: input.paymentId,
-        error: error instanceof Error ? error.name : 'error',
-      });
-    }
   }
 
   /** Simulated provider: the user confirms a pending Pix/boleto on the order page. */

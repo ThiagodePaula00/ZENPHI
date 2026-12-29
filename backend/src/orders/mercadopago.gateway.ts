@@ -1,14 +1,16 @@
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import type {
-  CreateChargeInput,
-  CreateChargeResult,
-  PaymentGateway,
-  ProviderPayment,
-  ProviderPaymentStatus,
-  RefundInput,
-  VerifyWebhookInput,
+import {
+  PaymentGatewayError,
+  type CreateChargeInput,
+  type CreateChargeResult,
+  type PaymentGateway,
+  type ProviderPayment,
+  type ProviderPaymentStatus,
+  type RefundInput,
+  type RefundResult,
+  type VerifyWebhookInput,
 } from './payment.gateway.js';
 
 const MP_API = 'https://api.mercadopago.com';
@@ -372,25 +374,65 @@ export class MercadoPagoGateway implements PaymentGateway {
     };
   }
 
-  async refund(input: RefundInput): Promise<void> {
-    const result = await this.request(
-      `/v1/payments/${encodeURIComponent(input.providerPaymentId)}/refunds`,
-      {
-        method: 'POST',
-        body: { amount: Number((input.amountCents / 100).toFixed(2)) },
-        idempotencyKey: input.idempotencyKey,
-      },
-    );
+  async refund(input: RefundInput): Promise<RefundResult> {
+    let response: Response;
 
-    if (!result.ok) {
-      this.logger.warn(
-        `Mercado Pago refund error: status=${result.status} code=${errorCode(result.data)}`,
+    try {
+      response = await fetch(
+        `${MP_API}/v1/payments/${encodeURIComponent(input.providerPaymentId)}/refunds`,
+        {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'content-type': 'application/json',
+            authorization: `Bearer ${this.config.accessToken}`,
+            'x-idempotency-key': input.idempotencyKey,
+          },
+          body: JSON.stringify({
+            amount: Number((input.amountCents / 100).toFixed(2)),
+          }),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        },
       );
-      throw new HttpException(
-        'Não foi possível estornar o pagamento agora. Tente novamente.',
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'error';
+      this.logger.error(`Mercado Pago refund request error: ${name}`);
+      throw new PaymentGatewayError(
+        'ambiguous',
+        name === 'TimeoutError' || name === 'AbortError'
+          ? 'gateway_timeout'
+          : 'gateway_network_error',
+        'Não foi possível confirmar o estorno com o provedor.',
         HttpStatus.BAD_GATEWAY,
       );
     }
+
+    const data = asRecord(await response.json().catch(() => ({})));
+
+    if (!response.ok) {
+      const code = errorCode(data).slice(0, 64);
+      this.logger.warn(
+        `Mercado Pago refund error: status=${response.status} code=${code}`,
+      );
+
+      if (response.status === 429 || response.status >= 500) {
+        throw new PaymentGatewayError(
+          'transient',
+          response.status === 429 ? 'rate_limited' : `http_${response.status}`,
+          'Provedor temporariamente indisponível para estorno.',
+          HttpStatus.BAD_GATEWAY,
+        );
+      }
+
+      throw new PaymentGatewayError(
+        'permanent',
+        code !== 'unknown' ? code : `http_${response.status}`,
+        'Estorno rejeitado pelo provedor.',
+        response.status,
+      );
+    }
+
+    return { providerRefundId: asString(data.id) };
   }
 
   verifyWebhook(input: VerifyWebhookInput): boolean {

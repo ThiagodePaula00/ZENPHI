@@ -59,6 +59,35 @@ export type RefundInput = {
   idempotencyKey: string;
 };
 
+export type RefundResult = {
+  providerRefundId?: string | null;
+};
+
+export type PaymentGatewayErrorKind = 'transient' | 'permanent' | 'ambiguous';
+
+export class PaymentGatewayError extends Error {
+  readonly kind: PaymentGatewayErrorKind;
+  readonly code: string;
+  readonly statusCode: number;
+
+  constructor(
+    kind: PaymentGatewayErrorKind,
+    code: string,
+    message: string,
+    statusCode = 502,
+  ) {
+    super(message);
+    this.name = 'PaymentGatewayError';
+    this.kind = kind;
+    this.code = code;
+    this.statusCode = statusCode;
+  }
+
+  get retryable(): boolean {
+    return this.kind === 'transient' || this.kind === 'ambiguous';
+  }
+}
+
 export type VerifyWebhookInput = {
   headers: Record<string, string | string[] | undefined>;
   rawBody: Buffer;
@@ -69,6 +98,6 @@ export interface PaymentGateway {
   readonly name: PaymentProvider;
   createCharge(input: CreateChargeInput): Promise<CreateChargeResult>;
   getPayment(providerPaymentId: string): Promise<ProviderPayment | null>;
-  refund(input: RefundInput): Promise<void>;
+  refund(input: RefundInput): Promise<RefundResult | void>;
   verifyWebhook(input: VerifyWebhookInput): boolean;
 }

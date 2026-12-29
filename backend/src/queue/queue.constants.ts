@@ -36,6 +36,16 @@ export const RETURN_EXPIRE_JOB = 'return-expire';
 /** Refund job processed after the admin approves the return inspection. */
 export const RETURN_REFUND_JOB = 'return-refund';
 
+/** Persistent outbox job for late-payment refunds. */
+export const PAYMENT_REFUND_JOB = 'payment-refund';
+
+export const PAYMENT_REFUND_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: 'exponential' as const, delay: 30_000 },
+  removeOnComplete: { age: 24 * 3600, count: 500 },
+  removeOnFail: { age: 7 * 24 * 3600, count: 500 },
+};
+
 export const RETURN_EXPIRE_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: 'exponential' as const, delay: 30_000 },

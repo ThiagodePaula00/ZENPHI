@@ -20,6 +20,7 @@ import { OrderReturnItem } from '../database/entities/order-return-item.entity.j
 import { OrderStatusEvent } from '../database/entities/order-status-event.entity.js';
 import { Order } from '../database/entities/order.entity.js';
 import { PaymentEvent } from '../database/entities/payment-event.entity.js';
+import { PaymentRefund } from '../database/entities/payment-refund.entity.js';
 import { Payment } from '../database/entities/payment.entity.js';
 import { Product } from '../database/entities/product.entity.js';
 import { ProductImage } from '../database/entities/product-image.entity.js';
@@ -54,6 +55,7 @@ export const entities = [
   StockReservation,
   Payment,
   PaymentEvent,
+  PaymentRefund,
   OrderMessage,
   OrderReturn,
   OrderReturnItem,
