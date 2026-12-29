@@ -205,7 +205,12 @@ export function nextTrackingLabel(status: OrderStatus): string | null {
 }
 
 export async function checkoutOrder(
-  body: { method: PaymentMethod; card?: unknown; couponCode?: string },
+  body: {
+    method: PaymentMethod;
+    card?: unknown;
+    couponCode?: string;
+    buyNowVariantId?: string;
+  },
   idempotencyKey: string,
 ): Promise<CheckoutResult> {
   return apiFetch<CheckoutResult>("/orders/checkout", {

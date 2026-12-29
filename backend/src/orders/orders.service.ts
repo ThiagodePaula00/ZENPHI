@@ -196,6 +196,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           dto.method,
           idempotencyKey,
           dto.couponCode ?? null,
+          dto.buyNowVariantId ?? null,
         ),
       );
 
@@ -436,20 +437,31 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   async previewCoupon(
     userId: string,
     rawCode: string,
+    buyNowVariantId: string | null = null,
   ): Promise<CouponPreview> {
-    const rows = (await this.dataSource.query(
-      `SELECT COALESCE(SUM(p.price_cents * ci.quantity), 0)::int AS "subtotalCents"
-         FROM cart_items ci
-         JOIN carts c ON c.id = ci.cart_id
-         JOIN product_variants v ON v.id = ci.variant_id
-         JOIN products p ON p.id = v.product_id
-        WHERE c.user_id = $1 AND p.status = 'active' AND p.is_active = true`,
-      [userId],
-    )) as { subtotalCents: number }[];
+    const rows = buyNowVariantId
+      ? ((await this.dataSource.query(
+          `SELECT COALESCE(p.price_cents, 0)::int AS "subtotalCents"
+             FROM product_variants v
+             JOIN products p ON p.id = v.product_id
+            WHERE v.id = $1 AND p.status = 'active' AND p.is_active = true`,
+          [buyNowVariantId],
+        )) as { subtotalCents: number }[])
+      : ((await this.dataSource.query(
+          `SELECT COALESCE(SUM(p.price_cents * ci.quantity), 0)::int AS "subtotalCents"
+             FROM cart_items ci
+             JOIN carts c ON c.id = ci.cart_id
+             JOIN product_variants v ON v.id = ci.variant_id
+             JOIN products p ON p.id = v.product_id
+            WHERE c.user_id = $1 AND p.status = 'active' AND p.is_active = true`,
+          [userId],
+        )) as { subtotalCents: number }[]);
     const subtotalCents = rows[0]?.subtotalCents ?? 0;
 
     if (subtotalCents <= 0) {
-      throw new BadRequestException('Seu carrinho está vazio.');
+      throw new BadRequestException(
+        buyNowVariantId ? 'Produto indisponível.' : 'Seu carrinho está vazio.',
+      );
     }
 
     return this.coupons.preview(rawCode, subtotalCents);
@@ -824,31 +836,53 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     method: PaymentMethod,
     idempotencyKey: string,
     couponCode: string | null,
+    buyNowVariantId: string | null,
   ): Promise<CreatedOrder> {
-    const rows = (await manager.query(
-      `SELECT ci.variant_id AS "variantId", p.id AS "productId",
-              p.name AS "productName", p.slug AS "productSlug",
-              v.size, v.color_name AS "colorName",
-              p.price_cents AS "priceCents", ci.quantity,
-              p.status AS "productStatus", p.is_active AS "isActive",
-              (SELECT pi.url FROM product_images pi
-                LEFT JOIN product_variants pv ON pv.id = pi.variant_id
-                WHERE pi.product_id = p.id
-                ORDER BY (pi.variant_id = ci.variant_id) DESC,
-                         (pv.color_name = v.color_name) DESC,
-                         pi.position ASC
-                LIMIT 1) AS "imageUrl"
-         FROM cart_items ci
-         JOIN carts c ON c.id = ci.cart_id
-         JOIN product_variants v ON v.id = ci.variant_id
-         JOIN products p ON p.id = v.product_id
-        WHERE c.user_id = $1
-        ORDER BY ci.created_at ASC, ci.id ASC`,
-      [userId],
-    )) as CartRow[];
+    const rows = buyNowVariantId
+      ? ((await manager.query(
+          `SELECT v.id AS "variantId", p.id AS "productId",
+                  p.name AS "productName", p.slug AS "productSlug",
+                  v.size, v.color_name AS "colorName",
+                  p.price_cents AS "priceCents", 1 AS quantity,
+                  p.status AS "productStatus", p.is_active AS "isActive",
+                  (SELECT pi.url FROM product_images pi
+                    LEFT JOIN product_variants pv ON pv.id = pi.variant_id
+                    WHERE pi.product_id = p.id
+                    ORDER BY (pi.variant_id = v.id) DESC,
+                             (pv.color_name = v.color_name) DESC,
+                             pi.position ASC
+                    LIMIT 1) AS "imageUrl"
+             FROM product_variants v
+             JOIN products p ON p.id = v.product_id
+            WHERE v.id = $1`,
+          [buyNowVariantId],
+        )) as CartRow[])
+      : ((await manager.query(
+          `SELECT ci.variant_id AS "variantId", p.id AS "productId",
+                  p.name AS "productName", p.slug AS "productSlug",
+                  v.size, v.color_name AS "colorName",
+                  p.price_cents AS "priceCents", ci.quantity,
+                  p.status AS "productStatus", p.is_active AS "isActive",
+                  (SELECT pi.url FROM product_images pi
+                    LEFT JOIN product_variants pv ON pv.id = pi.variant_id
+                    WHERE pi.product_id = p.id
+                    ORDER BY (pi.variant_id = ci.variant_id) DESC,
+                             (pv.color_name = v.color_name) DESC,
+                             pi.position ASC
+                    LIMIT 1) AS "imageUrl"
+             FROM cart_items ci
+             JOIN carts c ON c.id = ci.cart_id
+             JOIN product_variants v ON v.id = ci.variant_id
+             JOIN products p ON p.id = v.product_id
+            WHERE c.user_id = $1
+            ORDER BY ci.created_at ASC, ci.id ASC`,
+          [userId],
+        )) as CartRow[]);
 
     if (rows.length === 0) {
-      throw new BadRequestException('Seu carrinho está vazio.');
+      throw new BadRequestException(
+        buyNowVariantId ? 'Produto não encontrado.' : 'Seu carrinho está vazio.',
+      );
     }
 
     let subtotalCents = 0;
@@ -974,10 +1008,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       `INSERT INTO order_status_events (order_id, status) VALUES ($1, 'pending_payment')`,
       [orderId],
     );
-    await manager.query(
-      `DELETE FROM cart_items WHERE cart_id = (SELECT id FROM carts WHERE user_id = $1)`,
-      [userId],
-    );
+    if (!buyNowVariantId) {
+      await manager.query(
+        `DELETE FROM cart_items WHERE cart_id = (SELECT id FROM carts WHERE user_id = $1)`,
+        [userId],
+      );
+    }
 
     const insertedPayments = (await manager.query(
       `INSERT INTO payments (order_id, provider, method, amount_cents, idempotency_key)

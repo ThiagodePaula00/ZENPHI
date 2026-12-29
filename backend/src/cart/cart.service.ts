@@ -49,6 +49,50 @@ export class CartService {
     return this.loadCart(this.dataSource.manager, userId);
   }
 
+  /** One product for the buy-now flow. It does not touch the cart. */
+  async getBuyNowItem(variantId: string): Promise<CartView> {
+    const rows = (await this.dataSource.query(
+      `SELECT v.id AS "variantId",
+              1 AS quantity,
+              p.slug AS "productSlug",
+              p.name AS "productName",
+              p.price_cents AS "priceCents",
+              v.size,
+              v.color_name AS "colorName",
+              v.color_hex AS "colorHex",
+              (SELECT pi.url FROM product_images pi
+                LEFT JOIN product_variants pv ON pv.id = pi.variant_id
+                WHERE pi.product_id = p.id
+                ORDER BY (pi.variant_id = v.id) DESC,
+                         (pv.color_name = v.color_name) DESC,
+                         pi.position ASC
+                LIMIT 1) AS "imageUrl"
+         FROM product_variants v
+         JOIN products p ON p.id = v.product_id
+        WHERE v.id = $1 AND p.status = 'active' AND p.is_active = true`,
+      [variantId],
+    )) as Omit<CartRow, 'id'>[];
+    const row = rows[0];
+
+    if (!row) throw new NotFoundException('Produto não encontrado.');
+
+    const item: CartItemView = {
+      id: row.variantId,
+      variantId: row.variantId,
+      quantity: 1,
+      productSlug: row.productSlug,
+      productName: row.productName,
+      size: row.size,
+      colorName: row.colorName,
+      colorHex: row.colorHex,
+      imageUrl: row.imageUrl,
+      unitPriceCents: row.priceCents,
+      lineTotalCents: row.priceCents,
+    };
+
+    return { items: [item], itemCount: 1, totalCents: row.priceCents };
+  }
+
   async addItem(
     userId: string,
     variantId: string,

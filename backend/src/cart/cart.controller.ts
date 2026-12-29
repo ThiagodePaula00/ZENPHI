@@ -41,6 +41,11 @@ export class CartController {
     return this.cartService.getCart(user.id);
   }
 
+  @Get('buy-now/:variantId')
+  getBuyNowItem(@Param('variantId', new ParseUUIDPipe()) variantId: string) {
+    return this.cartService.getBuyNowItem(variantId);
+  }
+
   @Post('items')
   addItem(@CurrentUser() user: AuthUser, @Body() dto: AddCartItemDto) {
     return this.cartService.addItem(user.id, dto.variantId, dto.quantity);

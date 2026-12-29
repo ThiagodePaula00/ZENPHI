@@ -54,10 +54,22 @@ export default function Checkout() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
   const idempotencyKey = useRef<string>(newKey());
+  const [buyNow, setBuyNow] = useState<string | null>(null);
+  const [paramsReady, setParamsReady] = useState(false);
 
   useEffect(() => {
+    setBuyNow(new URLSearchParams(window.location.search).get("buyNow"));
+    setParamsReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!paramsReady) return;
+
     if (status === "anonymous") {
-      router.replace("/entrar?next=/checkout");
+      const next = buyNow
+        ? `/checkout?buyNow=${encodeURIComponent(buyNow)}`
+        : "/checkout";
+      router.replace(`/entrar?next=${encodeURIComponent(next)}`);
       return;
     }
 
@@ -66,7 +78,9 @@ export default function Checkout() {
     let cancelled = false;
 
     Promise.all([
-      apiFetch<CartView>("/cart"),
+      apiFetch<CartView>(
+        buyNow ? `/cart/buy-now/${encodeURIComponent(buyNow)}` : "/cart",
+      ),
       apiFetch<{ provider: string }>("/orders/config"),
     ])
       .then(([cartData, config]) => {
@@ -87,7 +101,7 @@ export default function Checkout() {
     return () => {
       cancelled = true;
     };
-  }, [status, router]);
+  }, [status, router, buyNow, paramsReady]);
 
   async function applyCoupon(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,7 +117,10 @@ export default function Checkout() {
         code: string;
         discountCents: number;
         totalCents: number;
-      }>("/orders/coupon-preview", { method: "POST", body: { code } });
+      }>("/orders/coupon-preview", {
+        method: "POST",
+        body: { code, ...(buyNow ? { buyNowVariantId: buyNow } : {}) },
+      });
       setCoupon(result);
       setCouponInput("");
     } catch (caught) {
@@ -129,6 +146,7 @@ export default function Checkout() {
           method: input.method,
           ...(input.card ? { card: input.card } : {}),
           ...(coupon ? { couponCode: coupon.code } : {}),
+          ...(buyNow ? { buyNowVariantId: buyNow } : {}),
         },
         idempotencyKey.current,
       );
@@ -151,7 +169,7 @@ export default function Checkout() {
     }
   }
 
-  if (status !== "authenticated" || !cart) {
+  if (!paramsReady || status !== "authenticated" || !cart) {
     return (
       <p className="py-8 text-center text-sm text-foreground-muted">
         {error ?? "Carregando checkout..."}
@@ -311,9 +329,9 @@ export default function Checkout() {
 
       <Link
         className="text-center text-xs uppercase tracking-[0.14em] text-foreground-muted underline underline-offset-4 hover:text-foreground"
-        href="/carrinho"
+        href={buyNow ? "/" : "/carrinho"}
       >
-        Voltar ao carrinho
+        {buyNow ? "Voltar às compras" : "Voltar ao carrinho"}
       </Link>
     </div>
   );

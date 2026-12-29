@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Length,
   Matches,
   Max,
@@ -64,6 +65,10 @@ export class CheckoutDto {
   @Length(3, 40, { message: 'Cupom inválido.' })
   @Matches(/^[A-Za-z0-9_-]+$/, { message: 'Cupom inválido.' })
   couponCode?: string;
+
+  @IsOptional()
+  @IsUUID('4', { message: 'Variação inválida.' })
+  buyNowVariantId?: string;
 }
 
 export class CouponPreviewDto {
@@ -71,6 +76,10 @@ export class CouponPreviewDto {
   @Length(3, 40, { message: 'Cupom inválido.' })
   @Matches(/^[A-Za-z0-9_-]+$/, { message: 'Cupom inválido.' })
   code!: string;
+
+  @IsOptional()
+  @IsUUID('4', { message: 'Variação inválida.' })
+  buyNowVariantId?: string;
 }
 
 export class PayOrderDto {

@@ -147,19 +147,7 @@ export default function ProductPurchase({
     setBuying(true);
 
     try {
-      const cart = await apiFetch<CartResponse>("/cart/items", {
-        method: "POST",
-        body: { variantId: selected.id, quantity: 1 },
-      });
-
-      setBagCount(cart.itemCount);
-      router.push("/checkout");
-    } catch (caught) {
-      notifyError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Não foi possível iniciar a compra.",
-      );
+      router.push(`/checkout?buyNow=${encodeURIComponent(selected.id)}`);
     } finally {
       setBuying(false);
     }

@@ -87,7 +87,7 @@ export class OrdersController {
     @CurrentUser() user: AuthUser,
     @Body() dto: CouponPreviewDto,
   ) {
-    return this.orders.previewCoupon(user.id, dto.code);
+    return this.orders.previewCoupon(user.id, dto.code, dto.buyNowVariantId ?? null);
   }
 
   @Post(':id/pay')
