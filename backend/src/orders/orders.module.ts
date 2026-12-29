@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { PromotionsModule } from '../promotions/promotions.module.js';
+import { QueueModule } from '../queue/queue.module.js';
 import { MercadoPagoGateway } from './mercadopago.gateway.js';
 import { OrderLockService } from './order-lock.service.js';
 import { AdminOrdersController } from './admin-orders.controller.js';
@@ -17,7 +18,7 @@ import { PaymentsService } from './payments.service.js';
 import { SimulatedPaymentGateway } from './simulated-payment.gateway.js';
 
 @Module({
-  imports: [AuthModule, EmailModule, PromotionsModule],
+  imports: [AuthModule, EmailModule, PromotionsModule, QueueModule],
   controllers: [OrdersController, AdminOrdersController, PaymentsController],
   providers: [
     OrdersService,
