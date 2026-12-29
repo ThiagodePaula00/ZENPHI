@@ -4,13 +4,13 @@ import { ApiError, bootstrapAuth, getAccessToken } from "./auth";
 export const AGENT_MAX_LENGTH = 250;
 
 export const AGENT_QUICK_ACTIONS: { label: string; message: string }[] = [
-  { label: "Ver produtos", message: "Quais produtos vocês têm disponíveis?" },
+  { label: "Finalizar compra", message: "Quero finalizar a compra" },
   { label: "Meu carrinho", message: "Como está meu carrinho?" },
   {
     label: "Status do pedido",
     message: "Qual é o status do meu último pedido?",
   },
-  { label: "Finalizar compra", message: "Quero finalizar a compra" },
+  { label: "Ver produtos", message: "Quais produtos vocês têm disponíveis?" },
 ];
 
 export type AgentProduct = {
