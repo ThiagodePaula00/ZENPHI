@@ -1,15 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
   Injectable,
   NotFoundException,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { logEvent } from '../common/logging.js';
@@ -98,15 +96,6 @@ type CreatedOrder = {
   paymentId: string;
 };
 
-export type AgentCheckoutResult = {
-  preferenceId: string;
-  initPoint: string;
-  orderId: string;
-  total: number;
-  code: string;
-  provider: string;
-};
-
 export type AgentOrderStatusRow = {
   id: string;
   code: string;
@@ -116,21 +105,6 @@ export type AgentOrderStatusRow = {
   itemCount: number;
   createdAt: Date | string;
 };
-
-export function safeMercadoPagoInitPoint(value: string | undefined): string | null {
-  if (!value) return null;
-
-  try {
-    const url = new URL(value);
-    const production = process.env.NODE_ENV === 'production';
-    const protocolOk = url.protocol === 'https:' || (!production && url.protocol === 'http:');
-    const hostOk = /(?:^|\.)mercadopago\.com(?:\.br)?$/i.test(url.hostname);
-
-    return protocolOk && hostOk ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
 
 const IDEMPOTENCY_KEY =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -246,89 +220,6 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       this.gateway.emitOrderNew(created.orderId, owner.id);
 
       return this.resultFor(owner.id, created.orderId);
-    } finally {
-      await release();
-    }
-  }
-
-  /**
-   * Agentic Commerce checkout. Reads the cart, prices and stock only from the
-   * database, creates a pending order and returns the Mercado Pago Preference
-   * init point. No price, item or total comes from the model. Outside the
-   * Mercado Pago provider (local development) the order uses the simulated
-   * Pix flow and the init point is the local order payment page.
-   */
-  async createAgentCheckout(owner: OrderOwner): Promise<AgentCheckoutResult> {
-    const release = await this.locks.acquire('checkout', owner.id);
-
-    if (!release) {
-      throw new ConflictException(
-        'Já existe um checkout em andamento. Aguarde e tente novamente.',
-      );
-    }
-
-    try {
-      const provider = this.payments.providerName;
-      const method: PaymentMethod = provider === 'mercadopago' ? 'card' : 'pix';
-      const idempotencyKey = randomUUID();
-      const created = await this.dataSource.transaction((manager) =>
-        this.createOrder(manager, owner.id, method, idempotencyKey, null),
-      );
-      const charge = await this.payments.dispatch(
-        { id: created.orderId, code: created.code },
-        { id: created.paymentId, amountCents: created.totalCents },
-        {
-          method,
-          payerEmail: owner.email,
-          payerName: owner.name,
-        },
-      );
-
-      if (charge.status !== 'pending') {
-        throw new HttpException(
-          'Não foi possível gerar o pagamento agora. Tente novamente.',
-          HttpStatus.BAD_GATEWAY,
-        );
-      }
-
-      let initPoint: string;
-
-      if (provider === 'mercadopago') {
-        const safeUrl =
-          charge.actionType === 'checkout_url'
-            ? safeMercadoPagoInitPoint(charge.actionCode)
-            : null;
-
-        if (!safeUrl) {
-          throw new HttpException(
-            'Não foi possível gerar o pagamento agora. Tente novamente.',
-            HttpStatus.BAD_GATEWAY,
-          );
-        }
-
-        initPoint = safeUrl;
-      } else {
-        initPoint = `/pedidos/${created.orderId}`;
-      }
-
-      await this.saveAdminNotification({
-        type: 'order',
-        orderId: created.orderId,
-        code: created.code,
-        customerName: owner.name,
-        preview: null,
-        totalCents: created.totalCents,
-      });
-      this.gateway.emitOrderNew(created.orderId, owner.id);
-
-      return {
-        preferenceId: charge.providerPaymentId,
-        initPoint,
-        orderId: created.orderId,
-        total: created.totalCents,
-        code: created.code,
-        provider,
-      };
     } finally {
       await release();
     }

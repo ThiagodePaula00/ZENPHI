@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   HttpCode,
+  Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -39,5 +42,15 @@ export class AgentController {
       dto.sessionId,
       dto.message,
     );
+  }
+
+  @Delete('sessions/:sessionId')
+  @HttpCode(200)
+  async deleteSession(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string,
+  ) {
+    await this.agent.deleteSession(user.id, sessionId);
+    return { deleted: true };
   }
 }

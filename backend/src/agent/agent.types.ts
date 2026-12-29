@@ -7,6 +7,12 @@ export type AgentProduct = {
   stock: number;
   slug: string;
   imageUrl: string | null;
+  variants: {
+    size: ProductSize;
+    colorName: string;
+    colorHex: string | null;
+    stockQuantity: number;
+  }[];
 };
 
 export type AgentOrderStatus = {
@@ -21,12 +27,9 @@ export type AgentOrderStatus = {
 };
 
 export type AgentCheckoutPayload = {
-  preferenceId: string;
   initPoint: string;
-  orderId: string;
   total: number;
-  code: string;
-  provider: string;
+  itemCount: number;
 };
 
 export type AgentAction =

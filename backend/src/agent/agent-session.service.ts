@@ -151,6 +151,20 @@ export class AgentSessionService {
     }
   }
 
+  async deleteSession(userId: string, sessionId: string): Promise<void> {
+    try {
+      await this.redis.client.del(
+        this.key(userId, sessionId, 'history'),
+        this.key(userId, sessionId, 'turns'),
+      );
+    } catch (error) {
+      logEvent('error', 'agent_session_store_unavailable', {
+        error: error instanceof Error ? error.name : 'error',
+      });
+      throw serviceUnavailable();
+    }
+  }
+
   private key(userId: string, sessionId: string, suffix: string): string {
     const hash = this.rateLimit.hash(`${userId}:${sessionId}`);
 

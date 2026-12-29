@@ -28,6 +28,10 @@ const UUID_PATTERN =
 const ORDER_CODE_PATTERN = /^ZEN-[A-Z0-9]{4,20}$/;
 const MAX_SEARCH_RESULTS = 6;
 
+function unitLabel(count: number): string {
+  return `${count} ${count === 1 ? 'unidade' : 'unidades'}`;
+}
+
 function sameText(a: string, b: string): boolean {
   const normalize = (value: string) =>
     value
@@ -150,7 +154,12 @@ function toAgentProduct(product: {
   priceCents: number;
   slug: string;
   imageUrl: string | null;
-  variants: { stockQuantity: number }[];
+  variants: {
+    size: ProductSize;
+    colorName: string;
+    colorHex: string | null;
+    stockQuantity: number;
+  }[];
 }): AgentProduct {
   return {
     id: product.id,
@@ -162,6 +171,14 @@ function toAgentProduct(product: {
     ),
     slug: product.slug,
     imageUrl: product.imageUrl,
+    variants: product.variants
+      .filter((variant) => variant.stockQuantity > 0)
+      .map(({ size, colorName, colorHex, stockQuantity }) => ({
+        size,
+        colorName,
+        colorHex,
+        stockQuantity,
+      })),
   };
 }
 
@@ -197,7 +214,7 @@ export class AgentToolsService {
       {
         name: 'search_products',
         description:
-          'Busca produtos ativos no catálogo real da loja. Retorna id, name, price (em centavos), stock, slug e imageUrl. Use query vazia para listar os produtos mais recentes.',
+          'Busca produtos ativos no catálogo real da loja. Retorna id, name, price (em centavos), stock, slug, imageUrl e variações disponíveis em estoque (tamanho, cor e quantidade). Use query vazia para listar os produtos mais recentes.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -248,9 +265,9 @@ export class AgentToolsService {
         },
       },
       {
-        name: 'create_checkout_preference',
+        name: 'open_checkout',
         description:
-          'Cria o pedido a partir do carrinho real do banco, valida estoque e preços e gera uma Preference do Mercado Pago. Retorna preferenceId, initPoint, orderId e total (em centavos). Chame somente quando o usuário pedir para finalizar a compra.',
+          'Abre a tela de pagamento da loja a partir do carrinho real do banco. Exige que os itens tenham cor e tamanho definidos. Retorna o link /checkout, a quantidade de itens e o total (em centavos). Chame somente quando o usuário pedir para finalizar a compra e já tiver informado cor e tamanho.',
         parameters: {
           type: 'OBJECT',
           properties: {},
@@ -286,8 +303,8 @@ export class AgentToolsService {
           return await this.searchProducts(args);
         case 'manage_cart':
           return await this.manageCart(args, context);
-        case 'create_checkout_preference':
-          return await this.createCheckoutPreference(context);
+        case 'open_checkout':
+          return await this.openCheckout(context);
         case 'get_order_status':
           return await this.getOrderStatus(args, context);
         default:
@@ -379,13 +396,17 @@ export class AgentToolsService {
         throw new BadRequestException('Informe o produto e o tamanho.');
       }
 
+      if (!color) {
+        throw new BadRequestException('Informe a cor.');
+      }
+
       const product = await this.products.findBySlug(productSlug);
       const forSize = product.variants.filter(
         (variant) => variant.size === size && variant.stockQuantity > 0,
       );
-      const candidates = color
-        ? forSize.filter((variant) => sameText(variant.colorName, color))
-        : forSize;
+      const candidates = forSize.filter((variant) =>
+        sameText(variant.colorName, color),
+      );
 
       if (candidates.length === 0) {
         const colors = Array.from(
@@ -399,23 +420,24 @@ export class AgentToolsService {
         );
       }
 
-      if (!color) {
-        const colors = Array.from(
-          new Set(candidates.map((variant) => variant.colorName)),
+      if (candidates.length > 1) {
+        throw new BadRequestException(
+          'Há mais de uma variação disponível para essa cor e tamanho. Tente novamente pelo item do carrinho.',
         );
-
-        if (colors.length > 1) {
-          throw new BadRequestException(
-            `Escolha a cor: ${colors.join(', ')}.`,
-          );
-        }
       }
 
       const variant = candidates[0];
+      const currentCart = await this.cart.getCart(context.userId);
+      const existingQuantity =
+        currentCart.items.find((item) => item.variantId === variant.id)
+          ?.quantity ?? 0;
+      const available = variant.stockQuantity - existingQuantity;
 
-      if (quantity > variant.stockQuantity) {
+      if (quantity > available) {
         throw new BadRequestException(
-          `Estoque insuficiente: restam ${variant.stockQuantity} unidades.`,
+          existingQuantity > 0
+            ? `Estoque insuficiente: restam ${unitLabel(Math.max(0, available))} além das ${existingQuantity} que já estão no carrinho.`
+            : `Estoque insuficiente: restam ${unitLabel(variant.stockQuantity)}.`,
         );
       }
 
@@ -425,6 +447,21 @@ export class AgentToolsService {
       const quantity = optionalQuantity(args, action === 'update');
 
       if (action === 'update') {
+        const product = await this.products.findBySlug(line.productSlug);
+        const variant = product.variants.find(
+          (item) => item.id === line.variantId,
+        );
+
+        if (!variant) {
+          throw new BadRequestException('Variação do item não encontrada.');
+        }
+
+        if (quantity > variant.stockQuantity) {
+          throw new BadRequestException(
+            `Estoque insuficiente: restam ${unitLabel(variant.stockQuantity)}.`,
+          );
+        }
+
         cart = await this.cart.updateItem(context.userId, line.id, quantity);
       } else {
         await this.cart.removeItem(context.userId, line.id);
@@ -495,29 +532,58 @@ export class AgentToolsService {
     };
   }
 
-  private async createCheckoutPreference(
+  private async openCheckout(
     context: AgentToolContext,
   ): Promise<AgentToolOutcome> {
-    const created = await this.orders.createAgentCheckout({
-      id: context.userId,
-      email: context.email,
-      name: context.name,
-    });
+    const cart = await this.cart.getCart(context.userId);
+
+    if (cart.items.length === 0) {
+      throw new BadRequestException(
+        'Seu carrinho está vazio. Adicione um produto antes de finalizar a compra.',
+      );
+    }
+
+    if (
+      cart.items.some(
+        (item) =>
+          item.size.trim().length === 0 || item.colorName.trim().length === 0,
+      )
+    ) {
+      throw new BadRequestException(
+        'Informe a cor e o tamanho de todos os itens antes de finalizar a compra.',
+      );
+    }
+
+    for (const item of cart.items) {
+      const product = await this.products.findBySlug(item.productSlug);
+      const variant = product.variants.find(
+        (candidate) => candidate.id === item.variantId,
+      );
+
+      if (!variant) {
+        throw new BadRequestException(
+          `O item ${item.productName} não está mais disponível. Remova-o do carrinho antes de finalizar a compra.`,
+        );
+      }
+
+      if (item.quantity > variant.stockQuantity) {
+        throw new BadRequestException(
+          `Estoque insuficiente para ${item.productName} (${item.size.toUpperCase()} · ${item.colorName}): restam ${unitLabel(variant.stockQuantity)}.`,
+        );
+      }
+    }
+
     const payload: AgentCheckoutPayload = {
-      preferenceId: created.preferenceId,
-      initPoint: created.initPoint,
-      orderId: created.orderId,
-      total: created.total,
-      code: created.code,
-      provider: created.provider,
+      initPoint: '/checkout',
+      total: cart.totalCents,
+      itemCount: cart.itemCount,
     };
 
     return {
       result: {
-        preferenceId: created.preferenceId,
-        initPoint: created.initPoint,
-        orderId: created.orderId,
-        total: created.total,
+        checkoutUrl: '/checkout',
+        total: cart.totalCents,
+        itemCount: cart.itemCount,
       },
       action: { type: 'CHECKOUT_READY', payload },
     };

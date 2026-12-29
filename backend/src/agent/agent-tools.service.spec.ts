@@ -39,7 +39,6 @@ function makeTools() {
     removeItem: vi.fn().mockResolvedValue(undefined),
   };
   const orders = {
-    createAgentCheckout: vi.fn(),
     listAgentOrderStatus: vi.fn(),
   };
   const service = new AgentToolsService(
@@ -60,7 +59,7 @@ describe('AgentToolsService', () => {
     expect(definitions.map((item) => item.name)).toEqual([
       'search_products',
       'manage_cart',
-      'create_checkout_preference',
+      'open_checkout',
       'get_order_status',
     ]);
   });
@@ -75,7 +74,26 @@ describe('AgentToolsService', () => {
           priceCents: 12990,
           slug: 'calca-cargo-bege',
           imageUrl: '/uploads/calca.webp',
-          variants: [{ stockQuantity: 2 }, { stockQuantity: 3 }],
+          variants: [
+            {
+              size: 'm',
+              colorName: 'Bege',
+              colorHex: '#d2b48c',
+              stockQuantity: 2,
+            },
+            {
+              size: 'g',
+              colorName: 'Preto',
+              colorHex: '#111111',
+              stockQuantity: 3,
+            },
+            {
+              size: 'p',
+              colorName: 'Rosa',
+              colorHex: '#e8a1b0',
+              stockQuantity: 0,
+            },
+          ],
           secret: 'não deve sair',
         },
       ],
@@ -99,6 +117,20 @@ describe('AgentToolsService', () => {
           stock: 5,
           slug: 'calca-cargo-bege',
           imageUrl: '/uploads/calca.webp',
+          variants: [
+            {
+              size: 'm',
+              colorName: 'Bege',
+              colorHex: '#d2b48c',
+              stockQuantity: 2,
+            },
+            {
+              size: 'g',
+              colorName: 'Preto',
+              colorHex: '#111111',
+              stockQuantity: 3,
+            },
+          ],
         },
       ],
     });
@@ -109,6 +141,7 @@ describe('AgentToolsService', () => {
       'stock',
       'slug',
       'imageUrl',
+      'variants',
     ]);
     expect(outcome.action).toEqual({
       type: 'PRODUCT_RESULTS',
@@ -121,6 +154,20 @@ describe('AgentToolsService', () => {
             stock: 5,
             slug: 'calca-cargo-bege',
             imageUrl: '/uploads/calca.webp',
+            variants: [
+              {
+                size: 'm',
+                colorName: 'Bege',
+                colorHex: '#d2b48c',
+                stockQuantity: 2,
+              },
+              {
+                size: 'g',
+                colorName: 'Preto',
+                colorHex: '#111111',
+                stockQuantity: 3,
+              },
+            ],
           },
         ],
       },
@@ -163,6 +210,43 @@ describe('AgentToolsService', () => {
     expect(outcome.action).toEqual({ type: 'CART_UPDATED', payload: cart });
   });
 
+  it('manage_cart exige tamanho e cor ao adicionar, mesmo com uma única cor disponível', async () => {
+    const { service, products, cartService } = makeTools();
+    products.findBySlug.mockResolvedValue({
+      id: 'prod-1',
+      slug: 'calca-cargo-bege',
+      name: 'Calça Cargo Bege',
+      priceCents: 12990,
+      variants: [
+        {
+          id: 'variant-1',
+          size: 'm',
+          colorName: 'Bege',
+          colorHex: '#d2b48c',
+          stockQuantity: 5,
+          sku: 'CAL-M-BE',
+        },
+      ],
+    });
+
+    const withoutSize = await service.execute(
+      'manage_cart',
+      { action: 'add', productSlug: 'calca-cargo-bege', color: 'Bege' },
+      context,
+    );
+    expect(withoutSize.result).toEqual({
+      error: 'Informe o produto e o tamanho.',
+    });
+
+    const withoutColor = await service.execute(
+      'manage_cart',
+      { action: 'add', productSlug: 'calca-cargo-bege', size: 'm' },
+      context,
+    );
+    expect(withoutColor.result).toEqual({ error: 'Informe a cor.' });
+    expect(cartService.addItem).not.toHaveBeenCalled();
+  });
+
   it('manage_cart action view consulta o carrinho do usuário do contexto', async () => {
     const { service, cartService } = makeTools();
 
@@ -195,19 +279,89 @@ describe('AgentToolsService', () => {
     });
   });
 
-  it('create_checkout_preference ignora preços e itens enviados pelo LLM', async () => {
-    const { service, orders } = makeTools();
-    orders.createAgentCheckout.mockResolvedValue({
-      preferenceId: 'pref-123',
-      initPoint: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=123',
-      orderId: 'order-1',
-      total: 25980,
-      code: 'ZEN-ABC123DEF4',
-      provider: 'mercadopago',
+  it('manage_cart limita o total do item ao estoque considerando o que já está no carrinho', async () => {
+    const { service, products, cartService } = makeTools();
+    products.findBySlug.mockResolvedValue({
+      id: 'prod-1',
+      slug: 'calca-cargo-bege',
+      name: 'Calça Cargo Bege',
+      priceCents: 12990,
+      variants: [
+        {
+          id: 'variant-1',
+          size: 'm',
+          colorName: 'Bege',
+          colorHex: '#d2b48c',
+          stockQuantity: 3,
+          sku: 'CAL-M-BE',
+        },
+      ],
     });
 
     const outcome = await service.execute(
-      'create_checkout_preference',
+      'manage_cart',
+      { action: 'add', productSlug: 'calca-cargo-bege', size: 'm', color: 'Bege', quantity: 2 },
+      context,
+    );
+
+    expect(outcome.result).toEqual({
+      error: 'Estoque insuficiente: restam 1 unidade além das 2 que já estão no carrinho.',
+    });
+    expect(cartService.addItem).not.toHaveBeenCalled();
+  });
+
+  it('manage_cart recusa alterar quantidade acima do estoque', async () => {
+    const { service, products, cartService } = makeTools();
+    products.findBySlug.mockResolvedValue({
+      id: 'prod-1',
+      slug: 'calca-cargo-bege',
+      name: 'Calça Cargo Bege',
+      priceCents: 12990,
+      variants: [
+        {
+          id: 'variant-1',
+          size: 'm',
+          colorName: 'Bege',
+          colorHex: '#d2b48c',
+          stockQuantity: 3,
+          sku: 'CAL-M-BE',
+        },
+      ],
+    });
+
+    const outcome = await service.execute(
+      'manage_cart',
+      { action: 'update', productSlug: 'calca-cargo-bege', size: 'm', color: 'Bege', quantity: 5 },
+      context,
+    );
+
+    expect(outcome.result).toEqual({
+      error: 'Estoque insuficiente: restam 3 unidades.',
+    });
+    expect(cartService.updateItem).not.toHaveBeenCalled();
+  });
+
+  it('open_checkout leva à tela de pagamento com o total do carrinho real', async () => {
+    const { service, products, cartService } = makeTools();
+    products.findBySlug.mockResolvedValue({
+      id: 'prod-1',
+      slug: 'calca-cargo-bege',
+      name: 'Calça Cargo Bege',
+      priceCents: 12990,
+      variants: [
+        {
+          id: 'variant-1',
+          size: 'm',
+          colorName: 'Bege',
+          colorHex: '#d2b48c',
+          stockQuantity: 5,
+          sku: 'CAL-M-BE',
+        },
+      ],
+    });
+
+    const outcome = await service.execute(
+      'open_checkout',
       {
         items: [{ id: 'fake', price: 1 }],
         total: 1,
@@ -216,29 +370,79 @@ describe('AgentToolsService', () => {
       context,
     );
 
-    expect(orders.createAgentCheckout).toHaveBeenCalledTimes(1);
-    expect(orders.createAgentCheckout).toHaveBeenCalledWith({
-      id: 'user-1',
-      email: 'cliente@example.com',
-      name: 'Cliente',
-    });
+    expect(cartService.getCart).toHaveBeenCalledWith('user-1');
     expect(outcome.result).toEqual({
-      preferenceId: 'pref-123',
-      initPoint: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=123',
-      orderId: 'order-1',
+      checkoutUrl: '/checkout',
       total: 25980,
+      itemCount: 2,
     });
     expect(outcome.action).toEqual({
       type: 'CHECKOUT_READY',
       payload: {
-        preferenceId: 'pref-123',
-        initPoint: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=123',
-        orderId: 'order-1',
+        initPoint: '/checkout',
         total: 25980,
-        code: 'ZEN-ABC123DEF4',
-        provider: 'mercadopago',
+        itemCount: 2,
       },
     });
+  });
+
+  it('open_checkout bloqueia itens sem cor ou sem tamanho', async () => {
+    const { service, cartService } = makeTools();
+    cartService.getCart.mockResolvedValueOnce({
+      ...cart,
+      items: [{ ...cart.items[0], colorName: "", size: "m" }],
+    });
+
+    const outcome = await service.execute('open_checkout', {}, context);
+
+    expect(outcome.result).toEqual({
+      error: 'Informe a cor e o tamanho de todos os itens antes de finalizar a compra.',
+    });
+    expect(outcome.action).toBeUndefined();
+  });
+
+  it('open_checkout bloqueia item sem estoque suficiente', async () => {
+    const { service, products, cartService } = makeTools();
+    cartService.getCart.mockResolvedValueOnce(cart);
+    products.findBySlug.mockResolvedValue({
+      id: 'prod-1',
+      slug: 'calca-cargo-bege',
+      name: 'Calça Cargo Bege',
+      priceCents: 12990,
+      variants: [
+        {
+          id: 'variant-1',
+          size: 'm',
+          colorName: 'Bege',
+          colorHex: '#d2b48c',
+          stockQuantity: 1,
+          sku: 'CAL-M-BE',
+        },
+      ],
+    });
+
+    const outcome = await service.execute('open_checkout', {}, context);
+
+    expect(outcome.result).toEqual({
+      error: 'Estoque insuficiente para Calça Cargo Bege (M · Bege): restam 1 unidade.',
+    });
+    expect(outcome.action).toBeUndefined();
+  });
+
+  it('open_checkout pede para adicionar itens quando o carrinho está vazio', async () => {
+    const { service, cartService } = makeTools();
+    cartService.getCart.mockResolvedValueOnce({
+      items: [],
+      itemCount: 0,
+      totalCents: 0,
+    });
+
+    const outcome = await service.execute('open_checkout', {}, context);
+
+    expect(outcome.result).toEqual({
+      error: 'Seu carrinho está vazio. Adicione um produto antes de finalizar a compra.',
+    });
+    expect(outcome.action).toBeUndefined();
   });
 
   it('get_order_status consulta apenas os pedidos do usuário autenticado', async () => {

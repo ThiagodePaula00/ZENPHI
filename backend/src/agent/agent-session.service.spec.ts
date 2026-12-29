@@ -16,6 +16,10 @@ function makeSession() {
       values.set(key, value);
       return "OK";
     }),
+    del: vi.fn(async (...keys: string[]) => {
+      keys.forEach((key) => values.delete(key));
+      return keys.length;
+    }),
   };
   const rateLimit = {
     hash: vi.fn((value: string) => `hash-${value.replace(/[^a-z0-9]/gi, '_')}`),
@@ -73,6 +77,27 @@ describe('AgentSessionService', () => {
       { role: 'user', text: 'u3' },
       { role: 'model', text: 'm3' },
     ]);
+  });
+
+  it('apaga apenas o histórico e os turnos da própria sessão do usuário', async () => {
+    const { service, client } = makeSession();
+
+    await service.consumeTurn('user-1', 'session-a');
+    await service.appendHistory('user-1', 'session-a', 'u1', 'm1');
+    await service.consumeTurn('user-1', 'session-b');
+    await service.appendHistory('user-1', 'session-b', 'u2', 'm2');
+    await service.deleteSession('user-1', 'session-a');
+
+    await expect(service.getHistory('user-1', 'session-a')).resolves.toEqual([]);
+    await expect(service.getHistory('user-1', 'session-b')).resolves.toHaveLength(2);
+    await expect(service.consumeTurn('user-1', 'session-a')).resolves.toEqual({
+      allowed: true,
+      remainingTurns: 14,
+    });
+    expect(client.del).toHaveBeenCalledWith(
+      'zenphi:v1:agent:hash-user_1_session_a:history',
+      'zenphi:v1:agent:hash-user_1_session_a:turns',
+    );
   });
 
   it('aplica rate limit por sessão e teto diário por usuário', async () => {

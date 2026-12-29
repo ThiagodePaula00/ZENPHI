@@ -31,12 +31,13 @@ function makeService(options: {
       .mockResolvedValue(options.turn ?? { allowed: true, remainingTurns: 14 }),
     getHistory: vi.fn().mockResolvedValue(options.history ?? []),
     appendHistory: vi.fn().mockResolvedValue(undefined),
+    deleteSession: vi.fn().mockResolvedValue(undefined),
   };
   const tools = {
     definitions: vi.fn().mockReturnValue([
       { name: 'search_products' },
       { name: 'manage_cart' },
-      { name: 'create_checkout_preference' },
+      { name: 'open_checkout' },
       { name: 'get_order_status' },
     ]),
     execute: vi.fn(),
@@ -82,7 +83,7 @@ describe('AgentService', () => {
     expect(gemini.generate).not.toHaveBeenCalled();
   });
 
-  it('classificador OUT_OF_SCOPE usa Flash-Lite sem ferramentas nem histórico', async () => {
+  it('classificador OUT_OF_SCOPE usa Flash-Lite sem ferramentas e inclui mensagem atual', async () => {
     const { service, gemini, sessions } = makeService({});
     gemini.generate.mockResolvedValue({
       candidates: [{ content: { role: 'model', parts: [{ text: 'OUT_OF_SCOPE' }] } }],
@@ -99,13 +100,51 @@ describe('AgentService', () => {
           temperature: 0,
           maxOutputTokens: 10,
         }),
-        contents: [
-          { role: 'user', parts: [{ text: 'Qual a previsão do tempo?' }] },
-        ],
+        contents: [{ role: 'user', parts: [{ text: 'Qual a previsão do tempo?' }] }],
       }),
     );
     expect(gemini.generate.mock.calls[0][1]).not.toHaveProperty('tools');
-    expect(sessions.getHistory).not.toHaveBeenCalled();
+    expect(sessions.getHistory).toHaveBeenCalledWith('user-1', SESSION_ID);
+  });
+
+  it('classifica uma resposta curta de cor com base na pergunta anterior', async () => {
+    const history = [
+      { role: 'user' as const, text: 'Quero a essencial tamanho G' },
+      {
+        role: 'model' as const,
+        text: 'Qual cor você prefere para o tamanho G?',
+      },
+    ];
+    const { service, gemini } = makeService({ history });
+    gemini.generate
+      .mockResolvedValueOnce({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'IN_SCOPE' }] } }],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [{ text: 'Certo, camiseta essencial Rosa no tamanho G.' }],
+            },
+          },
+        ],
+      });
+
+    const response = await service.chat(context, SESSION_ID, 'Rosa');
+
+    expect(response.reply).toBe('Certo, camiseta essencial Rosa no tamanho G.');
+    expect(gemini.generate).toHaveBeenCalledTimes(2);
+    expect(gemini.generate.mock.calls[0][1].contents).toEqual([
+      { role: 'user', parts: [{ text: 'Quero a essencial tamanho G' }] },
+      { role: 'model', parts: [{ text: 'Qual cor você prefere para o tamanho G?' }] },
+      { role: 'user', parts: [{ text: 'Rosa' }] },
+    ]);
+    expect(gemini.generate.mock.calls[1][1].contents).toEqual([
+      { role: 'user', parts: [{ text: 'Quero a essencial tamanho G' }] },
+      { role: 'model', parts: [{ text: 'Qual cor você prefere para o tamanho G?' }] },
+      { role: 'user', parts: [{ text: 'Rosa' }] },
+    ]);
   });
 
   it('executa tool loop com histórico curto e devolve action estruturada', async () => {
@@ -189,6 +228,50 @@ describe('AgentService', () => {
       'Quero uma calça cargo',
       'Encontrei estas opções de calça cargo.',
     );
+  });
+
+  it('executa uma única vez quando o modelo repete a mesma chamada de ferramenta', async () => {
+    const { service, gemini, tools } = makeService({});
+    const repeatedCall = {
+      functionCall: {
+        name: 'manage_cart',
+        args: { action: 'add', productSlug: 'calca-cargo-bege', size: 'm', color: 'Bege' },
+      },
+    };
+    gemini.generate
+      .mockResolvedValueOnce({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'IN_SCOPE' }] } }],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          { content: { role: 'model', parts: [repeatedCall, repeatedCall] } },
+        ],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          { content: { role: 'model', parts: [{ text: 'Item adicionado ao carrinho.' }] } },
+        ],
+      });
+    tools.execute.mockResolvedValue({
+      result: { cart: { items: [], itemCount: 1, totalCents: 28990 } },
+    });
+
+    const response = await service.chat(
+      context,
+      SESSION_ID,
+      'Adicione a Calça Cargo Bege tamanho M cor Bege',
+    );
+
+    expect(tools.execute).toHaveBeenCalledTimes(1);
+    expect(response.reply).toBe('Item adicionado ao carrinho.');
+  });
+
+  it('delega a exclusão da sessão para o serviço de sessões', async () => {
+    const { service, sessions } = makeService({});
+
+    await service.deleteSession('user-1', SESSION_ID);
+
+    expect(sessions.deleteSession).toHaveBeenCalledWith('user-1', SESSION_ID);
   });
 
   it('não deixa o modelo chamar ferramenta desconhecida diretamente', async () => {
