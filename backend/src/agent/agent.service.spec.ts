@@ -107,6 +107,180 @@ describe('AgentService', () => {
     expect(sessions.getHistory).toHaveBeenCalledWith('user-1', SESSION_ID);
   });
 
+  it('orienta classificador e assistente sobre recomendações de estilo, ocasião e clima', async () => {
+    const { service, gemini } = makeService({});
+    gemini.generate
+      .mockResolvedValueOnce({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'IN_SCOPE' }] } }],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          { content: { role: 'model', parts: [{ text: 'Para o frio, indico a jaqueta jeans.' }] } },
+        ],
+      });
+
+    await service.chat(context, SESSION_ID, 'O que combina para vestir no frio?');
+
+    const guardPrompt = gemini.generate.mock.calls[0][1].systemInstruction.parts[0].text;
+    expect(guardPrompt).toMatch(/estilo, ocasi\u00e3o ou clima/);
+    expect(guardPrompt).toContain('"o que combina para vestir no frio?"');
+    expect(guardPrompt).toContain('previs\u00e3o do tempo');
+
+    const mainPrompt = gemini.generate.mock.calls[1][1].systemInstruction.parts[0].text;
+    expect(mainPrompt).toMatch(/estilo, ocasi\u00e3o ou clima/);
+    expect(mainPrompt).toContain('search_products');
+    expect(mainPrompt).toContain('Nunca responda com a frase fixa nesses casos.');
+    expect(mainPrompt).toContain('Os cart\u00f5es mostrados ao usu\u00e1rio');
+  });
+
+  it('encaminha recomendação para o frio ao modelo principal e usa a busca do catálogo', async () => {
+    const { service, gemini, tools } = makeService({});
+    gemini.generate
+      .mockResolvedValueOnce({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'IN_SCOPE' }] } }],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  functionCall: {
+                    name: 'search_products',
+                    args: { query: 'jaqueta' },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          { content: { role: 'model', parts: [{ text: 'Para o frio, indico a jaqueta jeans azul.' }] } },
+        ],
+      });
+    tools.execute.mockResolvedValue({
+      result: { products: [{ id: 'p1', name: 'Jaqueta Jeans Azul' }] },
+      action: {
+        type: 'PRODUCT_RESULTS',
+        payload: { items: [{ id: 'p1', name: 'Jaqueta Jeans Azul' }] },
+      },
+    });
+
+    const response = await service.chat(context, SESSION_ID, 'O que combina para vestir no frio?');
+
+    expect(response).toEqual({
+      reply: 'Para o frio, indico a jaqueta jeans azul.',
+      remainingTurns: 14,
+      action: {
+        type: 'PRODUCT_RESULTS',
+        payload: { items: [{ id: 'p1', name: 'Jaqueta Jeans Azul' }] },
+      },
+    });
+    expect(gemini.generate).toHaveBeenCalledTimes(3);
+    expect(tools.execute).toHaveBeenCalledWith('search_products', { query: 'jaqueta' }, context);
+    expect(response.reply).not.toBe(AGENT_FIXED_REPLY);
+  });
+
+  it('mostra nos cartões apenas os produtos citados na resposta quando a busca retorna itens extras', async () => {
+    const { service, gemini, tools } = makeService({});
+    const accessories = [
+      { id: 'p1', name: 'Boné Zenphi', price: 7990, stock: 4, slug: 'bone-zenphi', imageUrl: null, variants: [] },
+      { id: 'p2', name: 'Cinto de Couro Preto', price: 12990, stock: 2, slug: 'cinto-couro-preto', imageUrl: null, variants: [] },
+      { id: 'p3', name: 'Meia Esportiva Zenphi', price: 4990, stock: 6, slug: 'meia-esportiva-zenphi', imageUrl: null, variants: [] },
+    ];
+    gemini.generate
+      .mockResolvedValueOnce({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'IN_SCOPE' }] } }],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  functionCall: {
+                    name: 'search_products',
+                    args: { category: 'acessorios' },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  text: 'Para o calor, temos o Boné Zenphi por R$ 79,90, disponível nas cores Preto e Bege. Qual cor você prefere?',
+                },
+              ],
+            },
+          },
+        ],
+      });
+    tools.execute.mockResolvedValue({
+      result: { products: accessories },
+      action: { type: 'PRODUCT_RESULTS', payload: { items: accessories } },
+    });
+
+    const response = await service.chat(
+      context,
+      SESSION_ID,
+      'Tem algum acessório útil para usar no calor?',
+    );
+
+    expect(response.action).toEqual({
+      type: 'PRODUCT_RESULTS',
+      payload: { items: [accessories[0]] },
+    });
+  });
+
+  it('mantém todos os cartões quando a resposta não cita nenhum produto pelo nome', async () => {
+    const { service, gemini, tools } = makeService({});
+    const items = [
+      { id: 'p1', name: 'Boné Zenphi', price: 7990, stock: 4, slug: 'bone-zenphi', imageUrl: null, variants: [] },
+      { id: 'p2', name: 'Cinto de Couro Preto', price: 12990, stock: 2, slug: 'cinto-couro-preto', imageUrl: null, variants: [] },
+    ];
+    gemini.generate
+      .mockResolvedValueOnce({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'IN_SCOPE' }] } }],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [{ functionCall: { name: 'search_products', args: { category: 'acessorios' } } }],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          { content: { role: 'model', parts: [{ text: 'Temos estas opções de acessórios para você.' }] } },
+        ],
+      });
+    tools.execute.mockResolvedValue({
+      result: { products: items },
+      action: { type: 'PRODUCT_RESULTS', payload: { items } },
+    });
+
+    const response = await service.chat(context, SESSION_ID, 'Quais acessórios vocês têm?');
+
+    expect(response.action).toEqual({
+      type: 'PRODUCT_RESULTS',
+      payload: { items },
+    });
+  });
+
   it('classifica uma resposta curta de cor com base na pergunta anterior', async () => {
     const history = [
       { role: 'user' as const, text: 'Quero a essencial tamanho G' },

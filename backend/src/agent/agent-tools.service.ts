@@ -214,7 +214,7 @@ export class AgentToolsService {
       {
         name: 'search_products',
         description:
-          'Busca produtos ativos no catálogo real da loja. Retorna id, name, price (em centavos), stock, slug, imageUrl e variações disponíveis em estoque (tamanho, cor e quantidade). Use query vazia para listar os produtos mais recentes.',
+          'Busca produtos ativos no catálogo real da loja. Retorna id, name, price (em centavos), stock, slug, imageUrl e variações disponíveis em estoque (tamanho, cor e quantidade). Use query vazia para listar os produtos mais recentes. Quando o pedido citar ou sugerir um produto específico (ex.: boné, cinto, meia), use query com esse termo para retornar só ele; use category sozinha apenas para listar a categoria inteira.',
         parameters: {
           type: 'OBJECT',
           properties: {

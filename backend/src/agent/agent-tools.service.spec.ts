@@ -64,6 +64,15 @@ describe('AgentToolsService', () => {
     ]);
   });
 
+  it('orienta search_products a usar o nome do produto específico na busca', () => {
+    const { service } = makeTools();
+    const definitions = service.definitions() as { name: string; description?: string }[];
+    const searchTool = definitions.find((item) => item.name === 'search_products');
+
+    expect(searchTool?.description).toContain('produto específico');
+    expect(searchTool?.description).toContain('query com esse termo');
+  });
+
   it('search_products retorna apenas os campos permitidos e cria card de preview', async () => {
     const { service, search } = makeTools();
     search.search.mockResolvedValue({
