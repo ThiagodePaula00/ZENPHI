@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import FaqAccordion from "../../components/FaqAccordion";
 import { InfoNav, InfoSection } from "../../components/InfoPage";
 import ServicePage from "../../components/ServicePage";
 
@@ -63,13 +64,6 @@ const faq = [
   },
 ];
 
-const faqItemClass =
-  "group rounded-xl border border-border bg-foreground/[0.02] px-4 py-3";
-const faqSummaryClass =
-  "flex cursor-pointer list-none items-center justify-between gap-4 text-left text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground [&::-webkit-details-marker]:hidden";
-const faqPlusClass =
-  "shrink-0 text-lg leading-none text-foreground-muted transition-transform group-open:rotate-45";
-
 export default function SupportPage() {
   return (
     <ServicePage title="Suporte" caption="Central de ajuda" align="start">
@@ -97,21 +91,7 @@ export default function SupportPage() {
         </InfoSection>
 
         <InfoSection id="duvidas" title="Dúvidas frequentes">
-          <div className="space-y-2.5">
-            {faq.map((item) => (
-              <details key={item.question} className={faqItemClass}>
-                <summary className={faqSummaryClass}>
-                  <span>{item.question}</span>
-                  <span className={faqPlusClass} aria-hidden="true">
-                    +
-                  </span>
-                </summary>
-                <p className="mt-3 border-t border-border pt-3 text-sm leading-7 text-foreground-muted">
-                  {item.answer}
-                </p>
-              </details>
-            ))}
-          </div>
+          <FaqAccordion items={faq} />
         </InfoSection>
 
         <InfoSection id="entregas" title="Entregas e frete">
