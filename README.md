@@ -56,8 +56,8 @@ coupons, newsletter subscribers and account settings.
 - **Backend:** NestJS 12 REST API, TypeORM, Sharp image processing, Argon2id
   password hashing, JWT with `jose`, BullMQ and Socket.IO.
 - **Database:** PostgreSQL 18.
-- **Cache and queues:** Redis 7 with BullMQ queues (`emails` and `uploads`,
-  prefix `zenphi`) and shared application state.
+- **Cache and queues:** Redis 7 with BullMQ queues (`emails`, `uploads` and
+  `returns`, prefix `zenphi`) and shared application state.
 - **Worker:** separate container from the same backend image
   (`src/worker.ts`), which runs e-mail delivery, Sharp image processing,
   scheduled account deletion and return refund retries.
@@ -273,20 +273,21 @@ assistant never asks for card numbers, passwords or other sensitive data.
 
 ## Redis, queues, worker and Bull Board
 
-- The `redis` service stores BullMQ queues (prefix `zenphi`, queues `emails`
-  and `uploads`), rate-limit counters, recent-viewed lists and assistant
-  session state. It has no published port: only the backend, worker and Bull
-  Board containers reach it at `redis://redis:6379`. Redis runs with
+- The `redis` service stores BullMQ queues (prefix `zenphi`, queues `emails`,
+  `uploads` and `returns`), rate-limit counters, recent-viewed lists and
+  assistant session state. It has no published port: only the backend, worker
+  and Bull Board containers reach it at `redis://redis:6379`. Redis runs with
   `appendonly yes` and `maxmemory-policy noeviction`, as BullMQ requires.
 - The API (`app-backend`) only validates requests and enqueues jobs. Consumers
   run in a separate container (`app-worker`) built from the same backend image,
   with a second entrypoint (`src/worker.ts`). The worker consumes e-mail jobs,
-  scheduled account deletions, return refund retries and Sharp image
+  scheduled account deletions, return expiry and refund retries, persistent
+  late-payment refund outbox jobs (`payment_refunds`) and Sharp image
   processing (`uploads` queue).
 - In production, run the same image with `npm run start:worker:prod` (command
   `node dist/worker.js`).
-- Bull Board shows the `emails` and `uploads` queues (waiting, active, delayed,
-  completed and failed jobs, retries and job payloads) at
+- Bull Board shows the `emails`, `uploads` and `returns` queues (waiting,
+  active, delayed, completed and failed jobs, retries and job payloads) at
   `http://127.0.0.1:3004`. It runs in its own container (`app-bullboard`) and
   is published only on the loopback interface. HTTP Basic auth is enabled when
   `BULL_BOARD_USER` and `BULL_BOARD_PASSWORD` are set; both are required in

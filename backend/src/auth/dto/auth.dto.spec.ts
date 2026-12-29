@@ -36,7 +36,7 @@ describe('auth DTOs', () => {
       [DeleteAccountDto, { password: tooLong }],
       [ResetPasswordDto, { token: 't'.repeat(43), newPassword: tooLong }],
     ] as const) {
-      const messages = await errorsFor(type, plain);
+      const messages = await errorsFor(type as new () => object, plain);
 
       expect(
         messages.some((message) => message.includes('128')),

@@ -51,7 +51,7 @@ function makeService(options: {
 
       return options.zrevrange ?? [];
     }),
-    incr: vi.fn(async () => options.incrValue ?? 1),
+    incr: vi.fn<(key: string) => Promise<number>>(async () => options.incrValue ?? 1),
     expire: vi.fn(async () => 1),
     ttl: vi.fn(async () => 25),
   };

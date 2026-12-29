@@ -8,7 +8,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CartModule } from './cart/cart.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { RateLimitModule } from './common/rate-limit.module.js';
-import { databaseOptions } from './config/typeorm.js';
+import { databaseOptions } from './config/typeorm-options.js';
 import { EmailModule } from './email/email.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { HealthController } from './health.controller.js';

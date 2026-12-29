@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EmailJobsService } from './email-jobs.service.js';
 
@@ -8,6 +8,10 @@ const DELETION_ID = '2cb5572c-deb9-4e66-b596-ff705f5acc0d';
 const ALERT_ID = '3cb5572c-deb9-4e66-b596-ff705f5acc0e';
 const PRODUCT_ID = '4cb5572c-deb9-4e66-b596-ff705f5acc0f';
 const previousFrontendUrl = process.env.FRONTEND_URL;
+
+beforeEach(() => {
+  process.env.FRONTEND_URL = 'http://localhost:3003';
+});
 
 afterEach(() => {
   if (previousFrontendUrl === undefined) delete process.env.FRONTEND_URL;

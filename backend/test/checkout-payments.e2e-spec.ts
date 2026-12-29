@@ -4,7 +4,7 @@ import { Redis } from 'ioredis';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { entities } from '../src/config/typeorm.js';
+import { entities } from '../src/config/typeorm-options.js';
 import type { EmailQueue } from '../src/email/email.queue.js';
 import { RateLimitService } from '../src/common/rate-limit.service.js';
 import { OrderLockService } from '../src/orders/order-lock.service.js';
@@ -166,18 +166,18 @@ describe('Checkout & Payments Integration (real PostgreSQL + Redis + BullMQ)', (
 
   beforeAll(async () => {
     const { readdirSync } = await import('node:fs');
-    const { join } = await import('node:path');
+    const path = await import('node:path');
     const { pathToFileURL } = await import('node:url');
 
     const migrationsDir =
       process.env.TEST_MIGRATIONS_DIR ??
-      join(process.cwd(), 'dist', 'database', 'migrations');
+      path.join(process.cwd(), 'dist', 'database', 'migrations');
     const migrationFiles = readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.js'))
       .sort();
     const migrationClasses: (new () => unknown)[] = [];
     for (const file of migrationFiles) {
-      const mod = (await import(pathToFileURL(join(migrationsDir, file)).href)) as Record<
+      const mod = (await import(pathToFileURL(path.join(migrationsDir, file)).href)) as Record<
         string,
         new () => unknown
       >;

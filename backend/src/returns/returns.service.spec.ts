@@ -199,7 +199,10 @@ describe('ReturnsService refund idempotency', () => {
       queue as never,
       {} as never,
     );
-    vi.spyOn(service, 'getReturnView').mockResolvedValue({ id: RETURN_ID } as never);
+    vi.spyOn(
+      service as unknown as { getReturnView: () => Promise<unknown> },
+      'getReturnView',
+    ).mockResolvedValue({ id: RETURN_ID });
 
     await service.retryRefund(RETURN_ID, 'admin-1');
 
@@ -241,6 +244,7 @@ describe('ReturnsService refund idempotency', () => {
       dataSource as never,
       {} as never,
       orders as never,
+      {} as never,
       {} as never,
       {} as never,
       {} as never,
@@ -297,6 +301,7 @@ describe('ReturnsService refund idempotency', () => {
       dataSource as never,
       {} as never,
       orders as never,
+      {} as never,
       {} as never,
       {} as never,
       {} as never,

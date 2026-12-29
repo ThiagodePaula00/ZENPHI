@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { publicUploadUrl, type ProductSize } from "../../lib/api";
@@ -40,6 +40,8 @@ function newKey(): string {
 
 export default function Checkout() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const buyNow = searchParams.get("buyNow");
   const { status } = useAuth();
   const [cart, setCart] = useState<CartView | null>(null);
   const [provider, setProvider] = useState<string>("simulated");
@@ -54,17 +56,8 @@ export default function Checkout() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
   const idempotencyKey = useRef<string>(newKey());
-  const [buyNow, setBuyNow] = useState<string | null>(null);
-  const [paramsReady, setParamsReady] = useState(false);
 
   useEffect(() => {
-    setBuyNow(new URLSearchParams(window.location.search).get("buyNow"));
-    setParamsReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!paramsReady) return;
-
     if (status === "anonymous") {
       const next = buyNow
         ? `/checkout?buyNow=${encodeURIComponent(buyNow)}`
@@ -101,7 +94,7 @@ export default function Checkout() {
     return () => {
       cancelled = true;
     };
-  }, [status, router, buyNow, paramsReady]);
+  }, [status, router, buyNow]);
 
   async function applyCoupon(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -169,7 +162,7 @@ export default function Checkout() {
     }
   }
 
-  if (!paramsReady || status !== "authenticated" || !cart) {
+  if (status !== "authenticated" || !cart) {
     return (
       <p className="py-8 text-center text-sm text-foreground-muted">
         {error ?? "Carregando checkout..."}
