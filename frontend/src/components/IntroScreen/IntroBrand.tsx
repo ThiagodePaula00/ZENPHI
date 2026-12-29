@@ -8,7 +8,7 @@ export default function IntroBrand() {
       <Image
         className={styles.logo}
         src="/logo.svg"
-        alt=""
+        alt="ZENϕ"
         width={854}
         height={369}
         loading="eager"

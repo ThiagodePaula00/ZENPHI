@@ -134,7 +134,7 @@ export default function OrdersList() {
                   <Image
                     className="object-contain"
                     src={publicUploadUrl(order.imageUrl)}
-                    alt=""
+                    alt={`Produto do pedido ${order.code}`}
                     fill
                     sizes="64px"
                   />
