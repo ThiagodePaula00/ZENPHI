@@ -1,16 +1,17 @@
 "use client";
 
 import { IconBrandInstagram, IconBrandTiktok } from "@tabler/icons-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { ApiError, apiFetch } from "../../lib/auth";
 
 const supportLinks = [
-  "Fale conosco",
-  "Dúvidas frequentes",
-  "Entregas e frete",
-  "Opções de pagamento",
-  "Troca e devolução",
+  { label: "Fale conosco", href: "/suporte#fale-conosco" },
+  { label: "Dúvidas frequentes", href: "/suporte#duvidas" },
+  { label: "Entregas e frete", href: "/suporte#entregas" },
+  { label: "Opções de pagamento", href: "/suporte#pagamento" },
+  { label: "Troca e devolução", href: "/suporte#trocas" },
 ];
 
 export default function Support() {
@@ -117,14 +118,14 @@ export default function Support() {
             </h2>
             <nav aria-label="Ajuda e suporte">
               <ul className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
-                {supportLinks.map((label) => (
-                  <li key={label}>
-                    <a
+                {supportLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link
                       className="text-white/85 underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-                      href="#suporte"
+                      href={link.href}
                     >
-                      {label}
-                    </a>
+                      {link.label}
+                    </Link>
                   </li>
                 ))}
               </ul>

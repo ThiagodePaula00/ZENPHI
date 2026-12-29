@@ -3,9 +3,10 @@
 import Link from "next/link";
 
 const legalLinks = [
-  { label: "Política de privacidade", href: "#privacidade" },
-  { label: "Política de cookies", href: "#cookies" },
-  { label: "Termos de uso", href: "#termos" },
+  { label: "Suporte", href: "/suporte" },
+  { label: "Política de privacidade", href: "/privacidade" },
+  { label: "Política de cookies", href: "/privacidade#cookies" },
+  { label: "Termos de uso", href: "/termos" },
 ];
 
 export default function Footer() {
@@ -33,16 +34,16 @@ export default function Footer() {
           />
         </Link>
 
-        <nav aria-label="Informações legais">
+        <nav aria-label="Informações e ajuda">
           <ul className="flex flex-wrap gap-x-6 gap-y-3 text-xs text-white/65 sm:justify-end">
             {legalLinks.map(({ label, href }) => (
               <li key={label}>
-                <a
+                <Link
                   className="underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                   href={href}
                 >
                   {label}
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
