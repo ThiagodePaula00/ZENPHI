@@ -16,6 +16,7 @@ import {
   OriginGuard,
   type AuthUser,
 } from '../auth/guards.js';
+import { VerifiedEmailGuard } from '../auth/verified-email.guard.js';
 import {
   UserRateLimit,
   UserRateLimitGuard,
@@ -64,6 +65,7 @@ export class OrdersController {
 
   @Post('checkout')
   @HttpCode(201)
+  @UseGuards(VerifiedEmailGuard)
   @UserRateLimit({
     scope: 'checkout-user-min',
     limitEnv: 'RL_CHECKOUT_USER_LIMIT',

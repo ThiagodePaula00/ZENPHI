@@ -15,6 +15,7 @@ import {
   OriginGuard,
   type AuthUser,
 } from '../auth/guards.js';
+import { VerifiedEmailGuard } from '../auth/verified-email.guard.js';
 import {
   UserRateLimit,
   UserRateLimitGuard,
@@ -36,6 +37,7 @@ export class AgentController {
 
   @Post('chat')
   @HttpCode(200)
+  @UseGuards(VerifiedEmailGuard)
   chat(@CurrentUser() user: AuthUser, @Body() dto: AgentChatDto) {
     return this.agent.chat(
       { userId: user.id, email: user.email, name: user.name },

@@ -30,6 +30,29 @@ export function exceedsAgentMessageLimit(value: string): boolean {
   return value.length > AGENT_MAX_MESSAGE_LENGTH;
 }
 
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, entry]) => [key, sortKeys(entry)]);
+
+    return Object.fromEntries(entries);
+  }
+
+  return value;
+}
+
+/**
+ * Stable JSON for tool-call deduplication: object keys are sorted at every
+ * depth, so equal arguments with a different key order produce the same key.
+ */
+export function stableStringify(value: unknown): string {
+  return JSON.stringify(sortKeys(value)) ?? 'null';
+}
+
 const STATIC_BLOCK_PATTERNS: readonly RegExp[] = [
   // Prompt injection (pt-BR and English)
   /\bignore\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above|earlier)\s+instructions?\b/i,

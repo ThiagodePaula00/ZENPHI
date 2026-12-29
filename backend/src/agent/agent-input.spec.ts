@@ -4,6 +4,7 @@ import {
   exceedsAgentMessageLimit,
   isBlockedAgentMessage,
   normalizeAgentMessage,
+  stableStringify,
 } from './agent-input.js';
 
 describe('agent input pipeline', () => {
@@ -34,6 +35,30 @@ describe('agent input pipeline', () => {
     '<script>alert(1)</script>',
   ])('bloqueia padrão de risco sem gastar tokens: %s', (message) => {
     expect(isBlockedAgentMessage(message)).toBe(true);
+  });
+
+  it('serializa argumentos com ordem de chaves estável em qualquer profundidade', () => {
+    const first = stableStringify({
+      color: 'Bege',
+      size: 'm',
+      nested: { b: 1, a: [{ y: 2, x: 1 }] },
+    });
+    const second = stableStringify({
+      nested: { a: [{ x: 1, y: 2 }], b: 1 },
+      size: 'm',
+      color: 'Bege',
+    });
+
+    expect(first).toBe(second);
+    expect(first).toBe(
+      '{"color":"Bege","nested":{"a":[{"x":1,"y":2}],"b":1},"size":"m"}',
+    );
+    expect(stableStringify({ list: [2, 1] })).not.toBe(
+      stableStringify({ list: [1, 2] }),
+    );
+    expect(stableStringify({ color: 'Bege' })).not.toBe(
+      stableStringify({ color: 'Preto' }),
+    );
   });
 
   it.each([

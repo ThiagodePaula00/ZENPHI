@@ -206,9 +206,10 @@ export default function SupportPage() {
         <InfoSection id="assistente" title="Assistente de compras">
           <p>
             O assistente é uma ferramenta de compras dentro da loja. Ele exige
-            login, consulta o catálogo, ajuda a montar o carrinho, abre a tela
-            de checkout e consulta o status dos seus pedidos. Ele não cria
-            pedidos, não cobra pagamentos e não substitui o checkout.
+            login e e-mail verificado, consulta o catálogo, ajuda a montar o
+            carrinho, abre a tela de checkout e consulta o status dos seus
+            pedidos. Ele não cria pedidos, não cobra pagamentos e não substitui
+            o checkout.
           </p>
           <p>
             Para evitar abuso e controlar custos, há limites de uso: até 15
@@ -238,6 +239,10 @@ export default function SupportPage() {
               A ZENϕ envia um link de verificação de e-mail. Se não encontrar,
               confira a pasta de spam. A redefinição de senha também acontece
               por link de uso único enviado ao e-mail cadastrado.
+            </li>
+            <li>
+              O e-mail verificado é obrigatório para usar o assistente de
+              compras e para finalizar o checkout.
             </li>
             <li>
               Use uma senha exclusiva desta loja e saia da conta em

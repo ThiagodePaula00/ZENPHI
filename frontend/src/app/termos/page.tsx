@@ -71,7 +71,8 @@ export default function TermsPage() {
             <li>
               A loja envia um link de verificação de e-mail e pode exigir
               confirmação de senha para alterações sensíveis, como troca de
-              e-mail e exclusão da conta.
+              e-mail e exclusão da conta. A confirmação do e-mail é obrigatória
+              para finalizar uma compra e para usar o assistente de compras.
             </li>
             <li>
               Podemos suspender ou encerrar contas usadas para fraude, abuso,
@@ -222,9 +223,9 @@ export default function TermsPage() {
         <InfoSection id="assistente" title="Assistente de compras (IA)">
           <ul>
             <li>
-              O assistente exige login e funciona apenas como apoio a compras
-              na loja: busca produtos, edita o carrinho, consulta status de
-              pedidos e prepara a abertura do checkout.
+              O assistente exige login e e-mail verificado, e funciona apenas
+              como apoio a compras na loja: busca produtos, edita o carrinho,
+              consulta status de pedidos e prepara a abertura do checkout.
             </li>
             <li>
               Ele não cria pedidos, não cobra pagamentos, não altera preços e

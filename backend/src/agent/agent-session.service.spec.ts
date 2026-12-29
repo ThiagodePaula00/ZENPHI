@@ -79,7 +79,7 @@ describe('AgentSessionService', () => {
     ]);
   });
 
-  it('apaga apenas o histórico e os turnos da própria sessão do usuário', async () => {
+  it('apaga o histórico sem zerar o contador de turnos da própria sessão', async () => {
     const { service, client } = makeSession();
 
     await service.consumeTurn('user-1', 'session-a');
@@ -92,11 +92,11 @@ describe('AgentSessionService', () => {
     await expect(service.getHistory('user-1', 'session-b')).resolves.toHaveLength(2);
     await expect(service.consumeTurn('user-1', 'session-a')).resolves.toEqual({
       allowed: true,
-      remainingTurns: 14,
+      remainingTurns: 13,
     });
+    expect(client.del).toHaveBeenCalledTimes(1);
     expect(client.del).toHaveBeenCalledWith(
       'zenphi:v1:agent:hash-user_1_session_a:history',
-      'zenphi:v1:agent:hash-user_1_session_a:turns',
     );
   });
 

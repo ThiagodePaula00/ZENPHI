@@ -266,6 +266,54 @@ describe('AgentService', () => {
     expect(response.reply).toBe('Item adicionado ao carrinho.');
   });
 
+  it('deduplica a mesma ferramenta quando os argumentos chegam com chaves em ordem diferente', async () => {
+    const { service, gemini, tools } = makeService({});
+    gemini.generate
+      .mockResolvedValueOnce({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'IN_SCOPE' }] } }],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  functionCall: {
+                    name: 'manage_cart',
+                    args: { action: 'add', productSlug: 'calca-cargo-bege', size: 'm', color: 'Bege' },
+                  },
+                },
+                {
+                  functionCall: {
+                    name: 'manage_cart',
+                    args: { color: 'Bege', size: 'm', productSlug: 'calca-cargo-bege', action: 'add' },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        candidates: [
+          { content: { role: 'model', parts: [{ text: 'Item adicionado ao carrinho.' }] } },
+        ],
+      });
+    tools.execute.mockResolvedValue({
+      result: { cart: { items: [], itemCount: 1, totalCents: 28990 } },
+    });
+
+    const response = await service.chat(
+      context,
+      SESSION_ID,
+      'Adicione a Calça Cargo Bege tamanho M cor Bege',
+    );
+
+    expect(tools.execute).toHaveBeenCalledTimes(1);
+    expect(response.reply).toBe('Item adicionado ao carrinho.');
+  });
+
   it('delega a exclusão da sessão para o serviço de sessões', async () => {
     const { service, sessions } = makeService({});
 

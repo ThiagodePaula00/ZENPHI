@@ -151,12 +151,13 @@ export class AgentSessionService {
     }
   }
 
+  /**
+   * Removes the conversation history only. The turns counter stays until its
+   * TTL, so deleting a session cannot reset the 15-message cap.
+   */
   async deleteSession(userId: string, sessionId: string): Promise<void> {
     try {
-      await this.redis.client.del(
-        this.key(userId, sessionId, 'history'),
-        this.key(userId, sessionId, 'turns'),
-      );
+      await this.redis.client.del(this.key(userId, sessionId, 'history'));
     } catch (error) {
       logEvent('error', 'agent_session_store_unavailable', {
         error: error instanceof Error ? error.name : 'error',

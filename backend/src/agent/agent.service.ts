@@ -21,6 +21,7 @@ import {
   exceedsAgentMessageLimit,
   isBlockedAgentMessage,
   normalizeAgentMessage,
+  stableStringify,
 } from './agent-input.js';
 import { AgentSessionService } from './agent-session.service.js';
 import { AgentToolsService } from './agent-tools.service.js';
@@ -263,7 +264,7 @@ export class AgentService {
             args?: Record<string, unknown>;
           };
           const args = call.args ?? {};
-          const callKey = `${call.name}:${JSON.stringify(args)}`;
+          const callKey = `${call.name}:${stableStringify(args)}`;
           let outcome = executedCalls.get(callKey);
 
           // Reuse the result when the model repeats the exact same tool call in
