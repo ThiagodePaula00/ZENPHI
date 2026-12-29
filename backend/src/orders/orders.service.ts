@@ -689,8 +689,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
       return true;
     });
-    const reviewTarget = await this.reviewTargetForOrder(orderId);
-    this.gateway.emitOrderUpdated(orderId, userId, 'delivered', reviewTarget);
+    this.gateway.emitOrderUpdated(orderId, userId, 'delivered');
 
     if (changed) {
       await enqueueOrderEmail(this.emailQueue, 'order-delivered', orderId);
@@ -718,10 +717,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       }
 
       const [updated] = (await this.dataSource.query('SELECT status FROM orders WHERE id = $1', [orderId])) as { status: OrderStatus }[];
-      const reviewTarget = updated?.status === 'delivered'
-        ? await this.reviewTargetForOrder(orderId)
-        : null;
-      this.gateway.emitOrderUpdated(orderId, userId, updated?.status, reviewTarget);
+      this.gateway.emitOrderUpdated(orderId, userId, updated?.status);
 
       if (updated?.status === 'delivered') {
         await enqueueOrderEmail(this.emailQueue, 'order-delivered', orderId);
@@ -1106,22 +1102,6 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       returnDeadlineAt: eligibility.deadlineAt,
       returnCompleted,
     };
-  }
-
-  private async reviewTargetForOrder(orderId: string): Promise<{ id: string; productSlug: string } | null> {
-    const [row] = (await this.dataSource.query(
-      `SELECT oi.id, p.slug AS "productSlug"
-         FROM order_items oi
-         JOIN orders o ON o.id = oi.order_id
-         JOIN products p ON p.id = oi.product_id
-         LEFT JOIN product_reviews r ON r.order_item_id = oi.id
-        WHERE oi.order_id = $1 AND o.status = 'delivered' AND r.id IS NULL
-          AND p.status = 'active' AND p.is_active = true
-        ORDER BY oi.created_at, oi.id LIMIT 1`,
-      [orderId],
-    )) as { id: string; productSlug: string }[];
-
-    return row ?? null;
   }
 
   private async cancelOrder(

@@ -5,14 +5,12 @@ import { useEffect, useRef } from "react";
 import { toast } from "react-toastify";
 
 import { useAuth } from "../../lib/auth";
-import { reviewHref } from "../../lib/orders";
 import { onOrderEvent } from "../../lib/socket";
 
 type DeliveredEvent = {
   orderId: string;
   userId?: string;
   status?: string;
-  reviewTarget?: { id: string; productSlug: string } | null;
 };
 
 export default function DeliveryNotification() {
@@ -32,15 +30,14 @@ export default function DeliveryNotification() {
         return;
       }
       notified.current.add(event.orderId);
-      const target = event.reviewTarget ?? null;
       toast(
         <div className="flex flex-col gap-2">
-          <p>Seu pedido foi entregue.</p>
+          <p>Seu pedido foi entregue. Avalie os produtos.</p>
           <Link
-            href={target ? reviewHref(target) : `/pedidos/${event.orderId}#order-items-title`}
+            href={`/pedidos/${event.orderId}`}
             className="underline"
           >
-            {target ? "Avaliar produto" : "Ver pedido"}
+            Avaliar produtos
           </Link>
         </div>,
         { autoClose: false, toastId: `delivery-${event.orderId}` },

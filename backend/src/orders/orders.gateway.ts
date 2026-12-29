@@ -100,19 +100,16 @@ export class OrdersGateway
     orderId: string,
     userId: string,
     status?: OrderStatus,
-    reviewTarget?: { id: string; productSlug: string } | null,
   ): void {
     if (!this.server) return;
 
-    // The full event (with the review target) goes only to the order owner.
     this.server.to(`user:${userId}`).emit('order:updated', {
       orderId,
       userId,
       ...(status ? { status } : {}),
-      ...(status === 'delivered' ? { reviewTarget: reviewTarget ?? null } : {}),
     });
 
-    // Admin sessions only need a reload signal, never the review target.
+    // Admin sessions only need a reload signal.
     this.server
       .to('admins')
       .except(`user:${userId}`)
