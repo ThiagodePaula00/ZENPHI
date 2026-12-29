@@ -10,7 +10,7 @@ const legalLinks = [
 
 export default function Footer() {
   return (
-    <footer className="bg-[#101214] px-[clamp(24px,8vw,153px)] text-white">
+    <footer className="bg-dark-surface px-[clamp(24px,8vw,153px)] text-white">
       <div className="flex flex-col gap-6 border-t border-white/15 py-7 sm:flex-row sm:items-center sm:justify-between">
         <Link
           href="#inicio"

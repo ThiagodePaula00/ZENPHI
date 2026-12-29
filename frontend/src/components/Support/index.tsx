@@ -109,7 +109,7 @@ export default function Support() {
         </form>
       </div>
 
-      <div className="bg-[#101214] px-[clamp(24px,8vw,153px)] py-12 text-white md:py-14">
+      <div className="bg-dark-surface px-[clamp(24px,8vw,153px)] py-12 text-white md:py-14">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1.3fr)_minmax(12rem,0.7fr)] md:gap-16">
           <div>
             <h2 className="mb-6 text-[0.68rem] uppercase tracking-[0.2em] text-white/60">
