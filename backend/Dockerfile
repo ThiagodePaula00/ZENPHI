@@ -29,6 +29,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build --chown=node:node /app/dist ./dist
+COPY --from=build --chown=node:node /app/seed-assets ./seed-assets
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 
 USER node

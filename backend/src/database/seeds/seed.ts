@@ -36,21 +36,22 @@ type SeedProduct = {
   variants: SeedVariant[];
 };
 
-const IMAGE_DIR = 'seed';
-// Template images are not stored in the project. An optional external folder
-// can be mounted/configured through SEED_ASSET_DIR.
+// Free project images ship in backend/seed-assets. An optional external folder
+// can override them through SEED_ASSET_DIR.
+const BUNDLED_ASSET_DIR = resolve(process.cwd(), 'seed-assets');
 const SEED_ASSET_DIR = process.env.SEED_ASSET_DIR
   ? resolve(process.env.SEED_ASSET_DIR)
-  : null;
+  : BUNDLED_ASSET_DIR;
 const ASSET_SUBDIRS = ['', 'product-images', 'home-images'];
 const UPLOAD_DIR = resolve(process.env.UPLOAD_DIR ?? './uploads');
 const preparedImages = new Map<string, string>();
 
 // Creates a stable UUID filename from the asset name so the seed can run more
-// than once without leaking duplicate uploads.
+// than once without leaking duplicate uploads. Bump the version when bundled
+// artwork changes so an older upload with the same name is never reused.
 function seedFilename(name: string): string {
   const hash = createHash('sha256')
-    .update(`zenphi-seed:${name}`)
+    .update(`zenphi-seed:v2:${name}`)
     .digest('hex')
     .slice(0, 32);
 
@@ -58,8 +59,6 @@ function seedFilename(name: string): string {
 }
 
 function seedAssetSource(name: string): string | null {
-  if (!SEED_ASSET_DIR) return null;
-
   for (const subdir of ASSET_SUBDIRS) {
     const candidate = join(SEED_ASSET_DIR, subdir, name);
     if (existsSync(candidate)) return candidate;
@@ -83,7 +82,7 @@ async function seedImageUrl(urlOrName: string): Promise<string | null> {
     preparedImages.set(name, url);
     return url;
   } catch {
-    // No pre-existing upload file: try the optional external asset folder.
+    // No pre-existing upload file: try the bundled/configured asset folder.
   }
 
   const source = seedAssetSource(name);
@@ -107,19 +106,12 @@ async function seedImageUrl(urlOrName: string): Promise<string | null> {
   return url;
 }
 
-const BACKSIDE_IMAGES = [
-  `${IMAGE_DIR}/backSideProduct.png`,
-  `${IMAGE_DIR}/backSideProduct2.png`,
-  `${IMAGE_DIR}/backSideProduct3.png`,
-  `${IMAGE_DIR}/backSideProduct4.png`,
-];
-
-// Build the four color views from files named `<base>-01..04.png`.
-function colorViews(name: string, colorName: string): SeedImage[] {
+// Build the four color views from files named `<prefix>-1..4.webp`.
+function colorViews(prefix: string, colorName: string, label: string): SeedImage[] {
   return [1, 2, 3, 4].map((view) => ({
     colorName,
-    url: `${IMAGE_DIR}/${name}-0${view}.png`,
-    alt: `${colorName} - vista ${view}`,
+    url: `${prefix}-${view}.webp`,
+    alt: `${label} na cor ${colorName}, vista ${view}`,
   }));
 }
 
@@ -133,7 +125,7 @@ const products: SeedProduct[] = [
     priceCents: 14990,
     compareAtPriceCents: 19990,
     isFeatured: true,
-    imageUrl: `${IMAGE_DIR}/zen-camiseta-basica-preta-01.png`,
+    imageUrl: 'prod-camiseta-basica-preta-1.webp',
     imageAlt: 'Camiseta Básica Preta',
     variants: [
       { size: 'p', colorName: 'Preto', colorHex: '#111111', stock: 8 },
@@ -152,8 +144,8 @@ const products: SeedProduct[] = [
     compareAtPriceCents: 19990,
     isFeatured: false,
     colorImages: [
-      ...colorViews('zen-camiseta-essencial-preto', 'Preto'),
-      ...colorViews('zen-camiseta-essencial-rosa', 'Rosa'),
+      ...colorViews('prod-camiseta-essencial-preto', 'Preto', 'Camiseta Essencial'),
+      ...colorViews('prod-camiseta-essencial-rosa', 'Rosa', 'Camiseta Essencial'),
     ],
     variants: [
       { size: 'p', colorName: 'Preto', colorHex: '#111111', stock: 6 },
@@ -173,7 +165,7 @@ const products: SeedProduct[] = [
     priceCents: 24990,
     compareAtPriceCents: null,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/zen-camiseta-manto-branca-01.avif`,
+    imageUrl: 'prod-camiseta-manto-branca-1.webp',
     imageAlt: 'Camiseta Manto Branca',
     variants: [
       { size: 'p', colorName: 'Branco', colorHex: '#f2efe9', stock: 5 },
@@ -191,7 +183,7 @@ const products: SeedProduct[] = [
     priceCents: 27990,
     compareAtPriceCents: null,
     isFeatured: true,
-    imageUrl: `${IMAGE_DIR}/zen-calca-cargo-preta-01.avif`,
+    imageUrl: 'prod-calca-cargo-preta-1.webp',
     imageAlt: 'Calça Cargo Preta',
     variants: [
       { size: 'p', colorName: 'Preto', colorHex: '#111111', stock: 4 },
@@ -208,7 +200,7 @@ const products: SeedProduct[] = [
     priceCents: 32990,
     compareAtPriceCents: 39990,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/zen-moletom-navy-01.avif`,
+    imageUrl: 'prod-moletom-navy-1.webp',
     imageAlt: 'Moletom Navy',
     variants: [
       { size: 'm', colorName: 'Marinho', colorHex: '#1b2a44', stock: 3 },
@@ -225,7 +217,7 @@ const products: SeedProduct[] = [
     priceCents: 11990,
     compareAtPriceCents: null,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/zen-shorts-treino-01.png`,
+    imageUrl: 'prod-shorts-treino-1.webp',
     imageAlt: 'Shorts Treino',
     variants: [
       { size: 'p', colorName: 'Preto', colorHex: '#111111', stock: 7 },
@@ -243,8 +235,8 @@ const products: SeedProduct[] = [
     compareAtPriceCents: null,
     isFeatured: false,
     colorImages: [
-      ...colorViews('zen-meia-esportiva-preto', 'Preto'),
-      ...colorViews('zen-meia-esportiva-branco', 'Branco'),
+      ...colorViews('prod-meia-esportiva-zenphi-preto', 'Preto', 'Meia Esportiva Zenphi'),
+      ...colorViews('prod-meia-esportiva-zenphi-branco', 'Branco', 'Meia Esportiva Zenphi'),
     ],
     variants: [
       { size: 'u', colorName: 'Preto', colorHex: '#111111', stock: 20 },
@@ -260,7 +252,7 @@ const products: SeedProduct[] = [
     priceCents: 17990,
     compareAtPriceCents: 22990,
     isFeatured: true,
-    imageUrl: `${IMAGE_DIR}/productImage1.png`,
+    imageUrl: 'prod-camiseta-oversized-off-white-1.webp',
     imageAlt: 'Camiseta Oversized Off White',
     variants: [
       { size: 'p', colorName: 'Off White', colorHex: '#e8e2d6', stock: 5 },
@@ -278,7 +270,7 @@ const products: SeedProduct[] = [
     priceCents: 19990,
     compareAtPriceCents: null,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/productImage2.png`,
+    imageUrl: 'prod-camiseta-manga-longa-preta-1.webp',
     imageAlt: 'Camiseta Manga Longa Preta',
     variants: [
       { size: 'p', colorName: 'Preto', colorHex: '#111111', stock: 4 },
@@ -295,7 +287,7 @@ const products: SeedProduct[] = [
     priceCents: 34990,
     compareAtPriceCents: 42990,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/productImage3.avif`,
+    imageUrl: 'prod-jaqueta-corta-vento-preta-1.webp',
     imageAlt: 'Jaqueta Corta-Vento Preta',
     variants: [
       { size: 'm', colorName: 'Preto', colorHex: '#111111', stock: 3 },
@@ -312,7 +304,7 @@ const products: SeedProduct[] = [
     priceCents: 39990,
     compareAtPriceCents: null,
     isFeatured: true,
-    imageUrl: `${IMAGE_DIR}/productImage4.avif`,
+    imageUrl: 'prod-jaqueta-jeans-azul-1.webp',
     imageAlt: 'Jaqueta Jeans Azul',
     variants: [
       { size: 'p', colorName: 'Azul', colorHex: '#3a5a80', stock: 2 },
@@ -329,7 +321,7 @@ const products: SeedProduct[] = [
     priceCents: 29990,
     compareAtPriceCents: 37990,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/productImage1.png`,
+    imageUrl: 'prod-calca-jeans-reta-1.webp',
     imageAlt: 'Calça Jeans Reta',
     variants: [
       { size: 'p', colorName: 'Azul', colorHex: '#3a5a80', stock: 3 },
@@ -346,7 +338,7 @@ const products: SeedProduct[] = [
     priceCents: 28990,
     compareAtPriceCents: null,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/productImage2.png`,
+    imageUrl: 'prod-calca-cargo-bege-1.webp',
     imageAlt: 'Calça Cargo Bege',
     variants: [
       { size: 'p', colorName: 'Bege', colorHex: '#c8b79b', stock: 4 },
@@ -363,7 +355,7 @@ const products: SeedProduct[] = [
     priceCents: 15990,
     compareAtPriceCents: null,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/productImage3.avif`,
+    imageUrl: 'prod-short-alfaiataria-preto-1.webp',
     imageAlt: 'Short Alfaiataria Preto',
     variants: [
       { size: 'p', colorName: 'Preto', colorHex: '#111111', stock: 2 },
@@ -380,7 +372,7 @@ const products: SeedProduct[] = [
     priceCents: 16990,
     compareAtPriceCents: 21990,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/productImage4.avif`,
+    imageUrl: 'prod-short-jeans-claro-1.webp',
     imageAlt: 'Short Jeans Claro',
     variants: [
       { size: 'p', colorName: 'Azul claro', colorHex: '#7c9ec0', stock: 5 },
@@ -398,8 +390,8 @@ const products: SeedProduct[] = [
     compareAtPriceCents: null,
     isFeatured: false,
     colorImages: [
-      ...colorViews('zen-bone-preto', 'Preto'),
-      ...colorViews('zen-bone-bege', 'Bege'),
+      ...colorViews('prod-bone-zenphi-preto', 'Preto', 'Boné Zenphi'),
+      ...colorViews('prod-bone-zenphi-bege', 'Bege', 'Boné Zenphi'),
     ],
     variants: [
       { size: 'u', colorName: 'Preto', colorHex: '#111111', stock: 12 },
@@ -415,8 +407,18 @@ const products: SeedProduct[] = [
     priceCents: 12990,
     compareAtPriceCents: null,
     isFeatured: false,
-    imageUrl: `${IMAGE_DIR}/productImage2.png`,
-    imageAlt: 'Cinto de Couro Preto',
+    colorImages: [
+      {
+        colorName: 'Preto',
+        url: 'prod-cinto-couro-preto-1.webp',
+        alt: 'Cinto de Couro Preto, vista 1',
+      },
+      {
+        colorName: 'Preto',
+        url: 'prod-cinto-couro-preto-2.webp',
+        alt: 'Cinto de Couro Preto, vista 2',
+      },
+    ],
     variants: [
       { size: 'u', colorName: 'Preto', colorHex: '#111111', stock: 10 },
     ],
@@ -512,100 +514,119 @@ async function upsertVariant(
 
 async function seedHomeContent(queryRunner: QueryRunner): Promise<void> {
   const [counts] = await queryRunner.query(
-    `SELECT (
-       (SELECT count(*) FROM "home_hero_slides") +
-       (SELECT count(*) FROM "home_banners") +
-       (SELECT count(*) FROM "home_showcase_items") +
-       (SELECT count(*) FROM "home_favorite_products")
-     )::int AS total`,
+    `SELECT
+       (SELECT count(*) FROM "home_hero_slides")::int AS hero,
+       (SELECT count(*) FROM "home_banners")::int AS banners,
+       (SELECT count(*) FROM "home_showcase_items")::int AS showcase,
+       (SELECT count(*) FROM "home_favorite_products")::int AS favorites`,
   );
 
-  // Never overwrite Home content that the admin already configured.
-  if (counts.total > 0) return;
+  // Populate each default Home section only while that section is empty. Admin
+  // configured content is never overwritten.
+  if (counts.hero === 0) {
+    const hero = [
+      [
+        'hero-1.webp',
+        'O essencial, bem feito.',
+        'Composição com camiseta preta e calça cargo sobre fundo bege iluminado, com formas geométricas e um círculo vermelho.',
+      ],
+      [
+        'hero-2.webp',
+        'Movimento urbano.',
+        'Composição com moletom azul-marinho sobre fundo escuro com luzes desfocadas ao entardecer.',
+      ],
+      [
+        'hero-3.webp',
+        'Contraste em vermelho.',
+        'Composição com camiseta rosa e boné preto sobre fundo vermelho, com luz lateral dramática.',
+      ],
+    ];
 
-  // Home defaults need their images; without external assets, keep the
-  // storefront fallback (which no longer depends on template files).
-  if (!SEED_ASSET_DIR) return;
+    for (const [position, [file, title, alt]] of hero.entries()) {
+      const imageUrl = await seedImageUrl(file);
+      if (!imageUrl) continue;
 
-  const hero = [
-    ['hero-1.avif', 'Título 1'],
-    ['hero-2.avif', 'Título 2'],
-    ['hero-3.webp', 'Título 3'],
-    ['hero-4.webp', 'Título 4'],
-    ['hero-5.avif', 'Título 5'],
-  ];
-
-  for (const [position, [file, title]] of hero.entries()) {
-    const imageUrl = await seedImageUrl(file);
-    if (!imageUrl) continue;
-
-    await queryRunner.query(
-      `INSERT INTO "home_hero_slides" ("image_url", "title", "alt", "is_active", "position")
-       VALUES ($1, $2, '', true, $3)`,
-      [imageUrl, title, position],
-    );
+      await queryRunner.query(
+        `INSERT INTO "home_hero_slides" ("image_url", "title", "alt", "is_active", "position")
+         VALUES ($1, $2, $3, true, $4)`,
+        [imageUrl, title, alt, position],
+      );
+    }
   }
 
-  const banners = [
-    ['horizontalSection1.jpg', 'horizontalSectionMobile1.jpg', 'Banner promocional 1'],
-    ['horizontalSection2.jpg', 'horizontalSectionMobile2.jpg', 'Banner promocional 2'],
-    ['horizontalSection3.jpg', 'horizontalSectionMobile3.jpg', 'Banner promocional 3'],
-  ];
+  if (counts.banners === 0) {
+    const banners = [
+      [
+        'banner-1-desktop.webp',
+        'banner-1-mobile.webp',
+        "Banner 'Frete grátis acima de R$ 299 para todo o Brasil' com camiseta preta, calça cargo e botão Comprar agora.",
+      ],
+      [
+        'banner-2-desktop.webp',
+        'banner-2-mobile.webp',
+        "Banner 'Até 25% off em peças selecionadas' com camiseta rosa, boné preto e botão Ver ofertas.",
+      ],
+    ];
 
-  for (const [position, [desktop, mobile, alt]] of banners.entries()) {
-    const desktopUrl = await seedImageUrl(desktop);
-    if (!desktopUrl) continue;
+    for (const [position, [desktop, mobile, alt]] of banners.entries()) {
+      const desktopUrl = await seedImageUrl(desktop);
+      if (!desktopUrl) continue;
 
-    await queryRunner.query(
-      `INSERT INTO "home_banners" ("desktop_url", "mobile_url", "alt", "is_active", "position")
-       VALUES ($1, $2, $3, true, $4)`,
-      [desktopUrl, await seedImageUrl(mobile), alt, position],
-    );
+      await queryRunner.query(
+        `INSERT INTO "home_banners" ("desktop_url", "mobile_url", "alt", "is_active", "position")
+         VALUES ($1, $2, $3, true, $4)`,
+        [desktopUrl, await seedImageUrl(mobile), alt, position],
+      );
+    }
   }
 
-  const showcase = [
-    ['camiseta-basica-preta', 'showcase-02.png'],
-    ['calca-cargo-preta', 'showcase-04.png'],
-    ['camiseta-oversized-off-white', 'showcase-01.png'],
-    ['jaqueta-jeans-azul', 'showcase-03.png'],
-    ['bone-zenphi', 'showcase-05.png'],
-  ];
+  if (counts.showcase === 0) {
+    const showcase = [
+      ['camiseta-basica-preta', 'showcase-03.webp'],
+      ['calca-cargo-preta', 'showcase-02.webp'],
+      ['camiseta-essencial', 'showcase-01.webp'],
+      ['moletom-navy', 'showcase-04.webp'],
+      ['bone-zenphi', 'showcase-05.webp'],
+    ];
 
-  for (const [position, [slug, file]] of showcase.entries()) {
-    const imageUrl = await seedImageUrl(file);
-    if (!imageUrl) continue;
+    for (const [position, [slug, file]] of showcase.entries()) {
+      const imageUrl = await seedImageUrl(file);
+      if (!imageUrl) continue;
 
-    const [product] = await queryRunner.query(
-      `SELECT "id" FROM "products" WHERE "slug" = $1`,
-      [slug],
-    );
-    if (!product) continue;
+      const [product] = await queryRunner.query(
+        `SELECT "id" FROM "products" WHERE "slug" = $1`,
+        [slug],
+      );
+      if (!product) continue;
 
-    await queryRunner.query(
-      `INSERT INTO "home_showcase_items" ("product_id", "image_url", "link_url", "is_active", "position")
-       VALUES ($1, $2, $3, true, $4)`,
-      [product.id, imageUrl, `/produto/${slug}`, position],
-    );
+      await queryRunner.query(
+        `INSERT INTO "home_showcase_items" ("product_id", "image_url", "link_url", "is_active", "position")
+         VALUES ($1, $2, $3, true, $4)`,
+        [product.id, imageUrl, `/produto/${slug}`, position],
+      );
+    }
   }
 
-  const favorites = [
-    'camiseta-basica-preta',
-    'calca-cargo-preta',
-    'camiseta-oversized-off-white',
-  ];
+  if (counts.favorites === 0) {
+    const favorites = [
+      'camiseta-basica-preta',
+      'calca-cargo-preta',
+      'camiseta-oversized-off-white',
+    ];
 
-  for (const [position, slug] of favorites.entries()) {
-    const [product] = await queryRunner.query(
-      `SELECT "id" FROM "products" WHERE "slug" = $1`,
-      [slug],
-    );
-    if (!product) continue;
+    for (const [position, slug] of favorites.entries()) {
+      const [product] = await queryRunner.query(
+        `SELECT "id" FROM "products" WHERE "slug" = $1`,
+        [slug],
+      );
+      if (!product) continue;
 
-    await queryRunner.query(
-      `INSERT INTO "home_favorite_products" ("product_id", "is_active", "position")
-       VALUES ($1, true, $2)`,
-      [product.id, position],
-    );
+      await queryRunner.query(
+        `INSERT INTO "home_favorite_products" ("product_id", "is_active", "position")
+         VALUES ($1, true, $2)`,
+        [product.id, position],
+      );
+    }
   }
 }
 
@@ -673,8 +694,8 @@ export async function runSeed(dataSourceRef: DataSource): Promise<void> {
         }
       }
 
-      // Each image belongs to a color. Multi-color products provide a set per
-      // color; other products use the color in the alt text or the first color.
+      // Each image belongs to a color. Multi-color or multi-view products
+      // provide colorImages; other products provide one main image.
       const alt = normalizeText(product.imageAlt ?? product.name);
       const colorMatch = product.variants.find((variant) =>
         alt.includes(normalizeText(variant.colorName)),
@@ -693,11 +714,6 @@ export async function runSeed(dataSourceRef: DataSource): Promise<void> {
               url: product.imageUrl,
               alt: product.imageAlt,
             },
-            ...BACKSIDE_IMAGES.map((url, offset) => ({
-              colorName: defaultColor,
-              url,
-              alt: `${product.imageAlt as string} - vista ${offset + 2}`,
-            })),
           ];
         })();
 

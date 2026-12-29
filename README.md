@@ -76,25 +76,30 @@ never breaks the product page. Account deletion removes `recent:user:<id>`.
 
 ## Images and uploads
 
-Template/sample images are not stored in the repository or in `frontend/public`.
-Images are runtime data: upload them through the admin panel. The API checks
+Template/sample images from other brands are not stored in the repository or
+in `frontend/public`. Free project images (3 hero slides, 2 desktop/mobile
+banners, 5 showcase cutouts and all 39 catalog images) live in
+`backend/seed-assets/` and are copied to `UPLOAD_DIR` by the seed, re-encoded to
+WebP with metadata stripped. An optional `SEED_ASSET_DIR` can override the
+bundled folder (files directly in it or in `product-images/` and `home-images/`).
+Images uploaded later through the admin panel are runtime data: the API checks
 the file basics and sends the image to the `uploads` queue; the worker runs
-Sharp and stores WebP files in `UPLOAD_DIR` (mounted as the shared `uploads-data`
-volume in both `app-backend` and `app-worker`; with S3/R2 configured, the worker
-writes to the bucket). The API serves them at `/uploads/:filename`, and the
-frontend proxies them at `/api/uploads/:filename`. `frontend/public` keeps only
-the icon and logo. The API writes the image to a shared temp folder
-(`UPLOAD_TMP_DIR`, default `UPLOAD_DIR/.upload-tmp`) and sends only the random
-temp filename, MIME type, mode and expiry time to the queue; image bytes never
-go to Redis. The worker always deletes the temp file after processing. Jobs
-carry no image data: completed metadata stays 60 seconds (max 20) and failed
-jobs stay 5 minutes (max 20). If `app-worker` is stopped, upload requests fail
-with 503 after `UPLOAD_JOB_TIMEOUT_MS`; the API removes the queued job and temp
-file, and a late job past its expiry is discarded before saving any output.
+Sharp and stores WebP files in `UPLOAD_DIR` (mounted as the shared
+`uploads-data` volume in both `app-backend` and `app-worker`; with S3/R2
+configured, the worker writes to the bucket). The API serves them at
+`/uploads/:filename`, and the frontend proxies them at
+`/api/uploads/:filename`. `frontend/public` keeps only the icon and logo. The
+API writes the image to a shared temp folder (`UPLOAD_TMP_DIR`, default
+`UPLOAD_DIR/.upload-tmp`) and sends only the random temp filename, MIME type,
+mode and expiry time to the queue; image bytes never go to Redis. The worker
+always deletes the temp file after processing. Jobs carry no image data:
+completed metadata stays 60 seconds (max 20) and failed jobs stay 5 minutes
+(max 20). If `app-worker` is stopped, upload requests fail with 503 after
+`UPLOAD_JOB_TIMEOUT_MS`; the API removes the queued job and temp file, and a
+late job past its expiry is discarded before saving any output.
 
-The seed creates the sample catalog without images by default and never deletes
-images already uploaded. To load images from an external folder, set
-`SEED_ASSET_DIR` (for example a mounted folder outside the repository) with the
-source files in it or in `product-images/` and `home-images/`. Home defaults are
-seeded only when those image assets exist. Run `docker compose exec backend npm
-run seed` again to repopulate the catalog; configured Home content is kept.
+The seed creates the sample catalog with all bundled images by default, updates
+product image URLs/alt text and fills each default Home section (hero, banners,
+showcase, favorites) only while that section is empty, so admin-configured
+content is never overwritten. It never deletes files already in `UPLOAD_DIR`.
+Run `docker compose exec backend npm run seed` again to repopulate the catalog.
